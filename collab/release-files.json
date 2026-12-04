@@ -24,6 +24,7 @@
   "link-project.mjs",
   "metrics.mjs",
   "metrics.test.mjs",
+  "motion.browser.test.mjs",
   "multi-member-delivery.e2e.test.mjs",
   "office-fixture.mjs",
   "Open Project Room.cmd",

@@ -2,10 +2,10 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="room-release" content="__ROOM_RELEASE__">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#203753">
+  <meta name="theme-color" content="#f9f8f4">
   <title>项目协作室</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/room-release.js" defer></script>
@@ -40,14 +40,14 @@
   <aside id="nav" class="nav" aria-label="对话导航">
     <div class="brand"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg><strong>项目协作室</strong><button class="icon drawer-close" aria-label="关闭侧栏"><svg><use href="#i-close"/></svg></button></div>
     <div class="nav-heading"><h2>项目对话</h2><button id="new-thread" class="icon" title="新建对话" aria-label="新建对话"><svg><use href="#i-plus"/></svg></button></div>
-    <div class="nav-tabs"><button type="button" id="tab-active" aria-pressed="true">进行中</button><button type="button" id="tab-archived" aria-pressed="false">已归档</button></div><nav id="threads" class="threads"></nav>
+    <div class="nav-tabs" role="group" aria-label="筛选项目对话"><button type="button" id="tab-active" aria-pressed="true">进行中</button><button type="button" id="tab-archived" aria-pressed="false">已归档</button></div><nav id="threads" class="threads" aria-label="项目对话列表"></nav>
     <div class="nav-foot"><button type="button" id="release-notes" class="release-link" hidden>更新日志</button><button id="invite" class="invite" hidden><svg class="glyph"><use href="#i-person"/></svg>邀请协作者</button><div class="identity"><span class="face my-face" id="my-initial"></span><div><strong id="my-name"></strong><small id="my-role"></small></div></div></div>
   </aside>
   <main class="conversation">
-    <header class="chat-head"><button id="open-nav" class="icon nav-toggle" aria-label="打开对话列表"><svg><use href="#i-menu"/></svg></button>
+    <header class="chat-head"><button id="open-nav" class="icon nav-toggle" aria-label="打开对话列表" aria-controls="nav"><svg><use href="#i-menu"/></svg></button>
       <div class="chat-title"><div class="breadcrumb">工作区 <span>/</span> 对话</div><h1 id="thread-title">项目对话</h1></div>
       <span class="connection" id="connection" role="status"><i></i><span>同步中</span></span>
-      <button id="open-details" class="icon detail-toggle" aria-label="打开协作详情"><svg><use href="#i-panel"/></svg></button>
+      <button id="open-details" class="icon detail-toggle" aria-label="打开协作详情" aria-controls="details"><svg><use href="#i-panel"/></svg></button>
     </header>
     <div id="timeline" class="timeline" tabindex="0" aria-label="消息记录"><div class="messages"><div id="messages"></div><div id="live-results"></div></div></div>
     <div class="compose-wrap"><div class="compose-status"><span id="compose-target">群聊消息</span><button type="button" id="metrics-strip" title="查看用量与上下文" aria-label="查看 Codex、AGY 用量与上下文">Codex —　 AGY —　 最近上下文 —</button></div>
@@ -74,7 +74,7 @@
     <section><details class="access-help"><summary>通过 Tailscale 访问</summary><p>在另一台设备上连接获准访问此协作室的 Tailscale 网络，再打开管理员私下发给你的邀请链接。</p><p>如果链接指向 localhost 或 127.0.0.1，请管理员提供协作室的远程地址。不要在群聊中公开带令牌的邀请链接。</p></details><a class="guide-link" href="/guide" target="_blank" rel="noopener">异机接入教程 ↗</a></section>
   </aside>
 </div>
-<dialog id="modal"><form method="dialog" class="dialog-close"><button class="icon" aria-label="关闭"><svg><use href="#i-close"/></svg></button></form>
+<dialog id="modal" aria-labelledby="modal-title"><form method="dialog" class="dialog-close"><button class="icon" aria-label="关闭"><svg><use href="#i-close"/></svg></button></form>
   <h2 id="modal-title"></h2><div id="modal-body"></div>
 </dialog>
 <div id="notice" class="notice" role="status" hidden></div>

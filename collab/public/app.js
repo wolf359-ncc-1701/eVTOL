@@ -41,15 +41,15 @@ function followActivity(){
     const t=state?.tasks.find(t=>t.thread===thread&&t.id===v.task&&t.agent===v.agent&&t.source!=null&&String(t.source)===String(v.source)&&activeTask(t));
     if(!t||activityEntries(t).some(e=>e.seq===v.entry.seq))return;
     activityBuffer.set(t.id,mergeEntries(activityBuffer.get(t.id)||[],[v.entry]));
-    const pane=$('timeline'),near=pane.scrollHeight-pane.scrollTop-pane.clientHeight<100;
-    if(renderLive(state.tasks)&&near)pane.scrollTop=pane.scrollHeight;
+    const pane=$('timeline'),near=paneEnd(pane),anchor=near?null:scrollAnchor(pane);
+    if(renderLive(state.tasks,v)){if(near)pane.scrollTop=pane.scrollHeight;else restoreAnchor(pane,anchor);updateJump(!near);}
   });
   // The normal state poll remains active during EventSource reconnects.
 }
 const ss={get(k){try{return JSON.parse(sessionStorage.getItem(k));}catch{return null;}},set(k,v){try{if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v));}catch{}}};
 const sk=(type,id='')=>'room.chat.v2.'+JSON.stringify([identity,type,id]);
 function persistDraft(id=selected){if(!identity||!id)return;const text=id===selected?$('draft').value:drafts.get(id)||'',ref=id===selected?replyTo:replies.get(id); drafts.set(id,text);replies.set(id,ref);ss.set(sk('draft',id),text||ref?{text,replyTo:ref}:null);}
-function setIdentity(name){if(identity===name)return;closeActivity(true);identity=name;selected='';replyTo=null;drafts.clear();replies.clear();settings.clear();nonces.clear();readMarks.clear();$('draft').value='';archiveView=false;rendered='';toolKey='';capSeq++;capPending=null;cap=null;}
+function setIdentity(name){if(identity===name)return;closeActivity(true);resetLive();identity=name;selected='';replyTo=null;drafts.clear();replies.clear();settings.clear();nonces.clear();readMarks.clear();$('draft').value='';archiveView=false;rendered='';toolKey='';capSeq++;capPending=null;cap=null;}
 let toolKey='',cap=null,capError='',capTime=0,capSeq=0,capPending=null,toolPanel='';
 const dayFmt = new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:'numeric'});
 const timeFmt = new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
@@ -68,7 +68,7 @@ async function api(path, body, raw=false) {
 }
 function connection(ok){$('connection').dataset.ok=String(ok); $('connection').lastElementChild.textContent=ok?'已连接':'连接中断';}
 function gate(msg='使用管理员提供的令牌进入项目对话。',error='') {
-  closeActivity(true);
+  closeActivity(true);resetLive();
   $('workspace').hidden=true; $('gate').hidden=false; $('gate-info').textContent=msg; $('gate-error').textContent=error;
   $('login-form').hidden=false; if ($('modal').open) $('modal').close(); drawer(); state=null; rendered='';
   for(const id of ['messages','live-results','tasks','files']){
@@ -139,7 +139,7 @@ function activityView(t,entries,live){
   if(live){box.setAttribute('aria-label','当前处理记录');}
   const list=node('ol','activity-list');
   for(const e of actionRows(entries)){
-    const li=node('li','activity-entry '+e.kind),label=node('span','activity-label',e.label);
+    const li=node('li','activity-entry '+e.kind),label=node('span','activity-label',e.label);li.dataset.seq=e.seq;
     let outcome=e.outcome;
     if(!live&&outcome==='running'){
       // Lifecycle start rows mark a timestamp. An unmatched action has no known result.
@@ -153,21 +153,82 @@ function activityView(t,entries,live){
   }
   box.append(list);return box;
 }
-function renderLive(tasks){
-  const log=$('live-results'),live=tasks.filter(t=>t.thread===selected&&activeTask(t)).map(t=>({t,entries:activityEntries(t)})).filter(({t,entries})=>
-    entries.length||[t.live?.text,t.live?.summary].some(value=>typeof value==='string'&&value.trim()));
-  const key=JSON.stringify([selected,identity,live.map(({t,entries})=>[t.id,t.agent,t.live,entries,artifactFiles(entries)])]);
-  if(log.dataset.key===key)return false;
-  const restoreFocus=window.roomFormat.rememberIn(log);
-  log.replaceChildren(...live.map(({t,entries})=>{
-    const row=node('article','msg agent-message'),body=node('div','msg-main'),meta=node('div','msg-meta');
-    meta.append(node('strong','',t.agent),node('span','msg-tag',t.live?.text||t.live?.summary?'正在生成':'正在处理'));
-    body.append(meta);if(entries.length)body.append(activityView(t,entries,true));
-    if(window.roomFiles?.card)for(const file of artifactFiles(entries))body.append(window.roomFiles.card(file));
-    body.append(window.roomFormat.response(t.live?.text,t.live?.summary,responseKey('task',t.id)));
-    row.append(face(t.agent),body);return row;
-  }));
-  log.dataset.key=key;restoreFocus();return true;
+// Live cards survive polling and are scoped to the current member and thread.
+const liveCards=new Map();let liveScope='',historyScope='';
+function resetLive(){
+  liveCards.clear();liveScope='';historyScope='';
+  $('live-results').replaceChildren();delete $('live-results').dataset.key;
+}
+function renderLive(tasks,incoming=null){
+  const log=$('live-results'),scope=JSON.stringify([identity,selected]);
+  if(scope!==liveScope){log.replaceChildren();liveCards.clear();liveScope=scope;}
+  const active=new Set();let changed=false;
+  for(const t of tasks){
+    if(t.thread!==selected||!activeTask(t))continue;
+    const entries=activityEntries(t),value=t.live||{},files=artifactFiles(entries);
+    if(!entries.length&&!value.text?.trim()&&!value.summary?.trim())continue;
+    active.add(t.id);
+    let c=liveCards.get(t.id);if(!c){
+      const row=node('article','msg agent-message live-card'),body=node('div','msg-main'),meta=node('div','msg-meta');
+      row.dataset.taskId=t.id;const tag=node('span','msg-tag stream-phase');
+      meta.append(node('strong','',t.agent),tag);
+      c={row,tag,actions:node('div','live-actions'),files:node('div','live-files'),output:node('div','live-output')};
+      body.append(meta,c.actions,c.files,c.output);row.append(face(t.agent),body);
+      liveCards.set(t.id,c);log.append(row);changed=true;
+    }
+    const phase=value.text||value.summary?'正在生成':'正在处理';
+    if(c.tag.textContent!==phase)c.tag.textContent=phase;
+    const actionsKey=JSON.stringify(entries),filesKey=JSON.stringify(files);
+    if(c.actionsKey!==actionsKey){c.actionsKey=actionsKey;changed=true;
+      if(entries.length){
+        const view=activityView(t,entries,true),list=view.querySelector('ol'),old=c.actions.querySelector('ol');
+        if(old){
+          const cached=new Map([...old.children].map(li=>[li.dataset.seq,li]));
+          let index=0;
+          for(const li of [...list.children]){
+            const keep=cached.get(li.dataset.seq),next=keep&&keep.isEqualNode(li)?keep:li;
+            const at=old.children[index++];
+            if(next!==at)old.insertBefore(next,at||null);
+            if(keep&&keep!==next)keep.remove();
+            cached.delete(li.dataset.seq);
+          }
+          for(const li of cached.values())li.remove();
+        }else c.actions.replaceChildren(view);
+        if(incoming?.task===t.id){
+          const li=c.actions.querySelector('[data-seq="'+incoming.entry.seq+'"]');
+          window.roomFormat.reveal(li);
+        }
+      }else c.actions.replaceChildren();
+    }
+    if(c.filesKey!==filesKey){c.filesKey=filesKey;changed=true;c.files.replaceChildren(...(window.roomFiles?.card?files.map(f=>window.roomFiles.card(f)):[]));}
+    if(c.text!==value.text||c.summary!==value.summary){changed=true;c.text=value.text;c.summary=value.summary;
+      window.roomFormat.updateLive(c.output,value.text,value.summary,responseKey('task',t.id));
+    }
+  }
+  for(const [id,c] of liveCards)if(!active.has(id)){c.row.remove();liveCards.delete(id);changed=true;}
+  return changed;
+}
+const paneEnd=pane=>pane.scrollHeight-pane.scrollTop-pane.clientHeight<=48;
+const jumpShelf=node('div','jump-shelf'),jumpLatest=newButton('↓  回到最新','jump-latest',()=>{
+  const pane=$('timeline');pane.scrollTo({top:pane.scrollHeight,behavior:window.roomFormat.canMove()?'smooth':'instant'});pane.focus({preventScroll:true});
+});
+jumpLatest.id='jump-latest';jumpLatest.hidden=true;jumpShelf.append(jumpLatest);$('timeline').after(jumpShelf);
+function updateJump(fresh=false){
+  const pane=$('timeline');jumpLatest.hidden=!selected||paneEnd(pane);
+  if(jumpLatest.hidden){jumpLatest.textContent='↓  回到最新';delete jumpLatest.dataset.new;}
+  else if(fresh){jumpLatest.textContent='↓  查看新动态';jumpLatest.dataset.new='true';}
+}
+$('timeline').addEventListener('scroll',()=>updateJump(),{passive:true});
+if('ResizeObserver' in window)new ResizeObserver(()=>updateJump()).observe($('timeline'));
+function scrollAnchor(pane){
+  const bounds=pane.getBoundingClientRect(),hit=document.elementFromPoint(bounds.left+bounds.width/2,bounds.top+5)?.closest('[data-mid],[data-task-id]');
+  if(!hit||!pane.contains(hit))return null;
+  const selector=hit.dataset.mid!=null?'[data-mid="'+CSS.escape(hit.dataset.mid)+'"]':'[data-task-id="'+CSS.escape(hit.dataset.taskId)+'"]';
+  return {selector,y:hit.getBoundingClientRect().top};
+}
+function restoreAnchor(pane,anchor){
+  const el=anchor&&pane.querySelector(anchor.selector);
+  if(el)pane.scrollTop+=el.getBoundingClientRect().top-anchor.y;
 }
 function render(forceScroll=false){
   const {me,agents,threads,messages,tasks,files}=state;
@@ -176,7 +237,8 @@ function render(forceScroll=false){
   renderThreads(threads);
   const current=threads.find(x=>x.id===selected);$('thread-title').textContent=current?.title||'项目对话';document.querySelector('.breadcrumb').textContent=current?.parentThread?'项目分支 / '+(threads.find(t=>t.id===current.parentThread)?.title||'原项目'):'工作区 / 项目对话';
   $('draft').disabled=!selected; $('attach').disabled=!selected; $('mention').disabled=!selected; sendState();
-  const pane=$('timeline'), near=pane.scrollHeight-pane.scrollTop-pane.clientHeight<100;
+  const pane=$('timeline'),near=paneEnd(pane),scope=JSON.stringify([identity,selected]),same=scope===historyScope,anchor=near||!same?null:scrollAnchor(pane);
+  const liveFocus=$('live-results').contains(document.activeElement)?document.activeElement?.closest('[data-fold-key]')?.dataset.foldKey:null;
   const rows=messages.filter(x=>x.thread===selected), log=$('messages'), children=[];
   const ids=new Set(rows.flatMap(fileIds)),fileMap=new Map(files.map(f=>[String(f.id),f]));
   const records=tasks.filter(t=>t.thread===selected&&!activeTask(t)&&t.source!=null).map(t=>({t,entries:activityEntries(t)}));
@@ -184,6 +246,8 @@ function render(forceScroll=false){
   const liveChanged=renderLive(tasks);
   if(log.dataset.key!==logKey){
     const restoreFocus=window.roomFormat.rememberIn(log);
+    const prior=same?new Set([...log.querySelectorAll('[data-mid]')].map(r=>r.dataset.mid)):null,arrivals=[];
+    historyScope=scope;
     const byResult=new Map(),claimed=new Set(),unlinked=new Map();
     // Old servers omit taskId. Associate only a single unambiguous source/agent pair.
     const results=rows.filter(m=>!m.inherited&&m.replyTo!=null&&['result','error'].includes(m.kind));
@@ -230,11 +294,16 @@ function render(forceScroll=false){
       }
       const responses=childrenById.get(String(m.id));if(responses?.length){body.append(newButton(responses.length+' 条回复','reply-count',()=>showReplies(m,responses)));}
       row.append(face(m.author),body);children.push(row);
+      if(prior&&!prior.has(String(m.id))){row.dataset.arrival=modelOutput?'result':'message';arrivals.push(row);}
     }
     if(!rows.length){const zero=node('div','empty-chat'),icon=node('div','empty-icon');icon.append(svg('chat'));zero.append(icon,node('h2','',selected?'开始这段对话':'还没有项目对话'),node('p','',selected?'发送第一条消息，或在开头写 @名字 指派任务。':'点击对话列表中的 ＋ 创建第一段对话。'));children.push(zero);}
     log.replaceChildren(...children); log.dataset.key=logKey;restoreFocus();
-    if(near||forceScroll)pane.scrollTop=pane.scrollHeight;paintReply();queueRead();
-  }else if(forceScroll||(liveChanged&&near))pane.scrollTop=pane.scrollHeight;
+    if(liveFocus&&document.activeElement===document.body)log.querySelector('details[data-fold-key="'+CSS.escape(liveFocus)+'"]>summary')?.focus({preventScroll:true});
+    if(near||forceScroll||!same)pane.scrollTop=pane.scrollHeight;else restoreAnchor(pane,anchor);
+    if(near&&same)for(const row of arrivals.slice(-3))window.roomFormat.reveal(row);
+    updateJump(!near&&!!arrivals.length);paintReply();queueRead();
+  }else if(forceScroll||(liveChanged&&near)){pane.scrollTop=pane.scrollHeight;updateJump();}
+  else if(liveChanged){restoreAnchor(pane,anchor);updateJump(true);}
   renderPeople(agents);
   const ts=tasks.filter(t=>t.thread===selected);$('task-count').textContent=ts.length+' 项'; $('tasks').replaceChildren(...(ts.length?ts.map(taskRow):[empty('在消息开头写 @名字 即可派工。')]));
   const fs=files.filter(f=>f.thread===selected);$('file-count').textContent=fs.length+' 个';$('files').replaceChildren(...(fs.length?fs.map(f=>{
@@ -385,15 +454,19 @@ $('mention').onclick=()=>{
 };
 document.addEventListener('click',e=>{if(!e.target.closest('#mention,#mention-menu'))closeMentions();});
 
+let drawerTrigger=null;
 function drawer(which){
+  const closing=!which&&document.activeElement?.closest('#nav.open,#details.open');
+  if(which)drawerTrigger=$(which==='nav'?'open-nav':'open-details');
   for(const id of ['nav','details'])$(id).classList.toggle('open',id===which);
   $('shade').hidden=!which;
   if(which)$(which).querySelector('.drawer-close').focus();
+  else {if(closing&&drawerTrigger?.getClientRects().length)drawerTrigger.focus({preventScroll:true});drawerTrigger=null;}
 }
 $('open-nav').onclick=()=>drawer('nav');$('open-details').onclick=()=>drawer('details');$('shade').onclick=()=>drawer();
 document.querySelectorAll('.drawer-close').forEach(e=>e.onclick=()=>drawer());
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const hasLayer=$('modal').open||!$('mention-menu').hidden||!$('shade').hidden;drawer();closeMentions();if(!hasLayer&&replyTo!=null)setReply(null);}});
-window.addEventListener('resize',()=>{if(innerWidth>900 || (innerWidth>650 && $('nav').classList.contains('open')))drawer();});
+window.addEventListener('resize',()=>{if(innerWidth>1100 || (innerWidth>650 && $('nav').classList.contains('open')))drawer();});
 function modal(title,kind=''){drawer();toolPanel=kind;$('modal-title').textContent=title;const b=$('modal-body');b.replaceChildren();if(!$('modal').open)$('modal').showModal();return b;}
 $('modal').addEventListener('close',()=>{if(!$('modal').open){toolPanel='';$('modal-body').replaceChildren();}});
 function field(form,labelText,input){const l=node('label','',labelText);l.htmlFor=input.id;form.append(l,input);}

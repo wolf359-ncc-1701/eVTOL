@@ -77,6 +77,60 @@
     catch {const p=make('p');p.textContent=value;body.replaceChildren(p);}
     return body;
   }
+  // Run only on an actual update. Native rendering supplies the complete text
+  // immediately, even when animation is unavailable or disabled.
+  function canMove(){return !document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches;}
+  function motion(el,frames,ms=200){
+    if(!el||!canMove()||typeof el.animate!=='function')return;
+    return el.animate(frames,{duration:ms,easing:'cubic-bezier(.2,.75,.25,1)'});
+  }
+  function reveal(el){motion(el,[{opacity:.68,transform:'translateY(3px)'},{opacity:1,transform:'none'}],180);}
+  // Keep stable Markdown nodes on append. The lexer can reinterpret the last
+  // block (e.g. a closing code fence); replace incompatible structure atomically.
+  function patchMarkdown(root,next,animate){
+    for(const span of root.querySelectorAll('.stream-add')){
+      const before=span.previousSibling;
+      if(before?.nodeType===3){before.appendData(span.textContent);span.remove();}
+      else span.replaceWith(text(span.textContent));
+    }
+    function patch(parent,fresh){
+      const old=[...parent.childNodes],nodes=[...fresh.childNodes];
+      for(let i=0;i<nodes.length;i++){
+        const a=old[i],b=nodes[i];
+        if(!a){parent.append(b);if(animate&&b.nodeType===1)reveal(b);continue;}
+        if(a.isEqualNode(b))continue;
+        if(a.nodeType===3&&b.nodeType===3){
+          if(animate&&b.data.startsWith(a.data)&&a.length){
+            const suffix=make('span','stream-add');suffix.textContent=b.data.slice(a.length);
+            a.after(suffix);motion(suffix,[{opacity:.55,color:'var(--jade)'},{opacity:1}],240);
+          }else a.replaceData(0,a.length,b.data);
+        }else if(a.nodeType===1&&b.nodeType===1&&a.tagName===b.tagName&&
+          !a.matches('a,button,.room-path')&&a.attributes.length===b.attributes.length&&[...a.attributes].every(v=>b.getAttribute(v.name)===v.value)){
+          patch(a,b);
+        }else a.replaceWith(b);
+      }
+      old.slice(nodes.length).forEach(el=>el.remove());
+    }
+    patch(root,next);
+  }
+  const liveValues=new WeakMap();
+  function updateLive(host,answer,summary,key){
+    let fields=liveValues.get(host);
+    if(!fields){fields=new Map();liveValues.set(host,fields);}
+    for(const [name,label,openLabel,value] of [['summary','思考摘要','思考摘要',summary],['answer','展开回答','收起回答',answer]]){
+      const source=typeof value==='string'?value:'',field=fields.get(name);
+      if(!source.trim()){if(field){field.el.remove();fields.delete(name);}continue;}
+      if(!field){
+        const fresh={source,el:null};
+        fresh.el=disclosure('room-'+name,key+'.'+name,label,openLabel,()=>markdown(fresh.source));
+        fields.set(name,fresh);if(name==='summary')host.prepend(fresh.el);else host.append(fresh.el);
+      }else if(source!==field.source){
+        const append=source.startsWith(field.source);field.source=source;
+        const body=field.el.querySelector('.room-markdown');
+        if(body)patchMarkdown(body,markdown(source),name==='answer'&&field.el.open&&append&&canMove());
+      }
+    }
+  }
   const expanded=new Set();
   function remember(details) {
     const key=details.dataset.foldKey;
@@ -98,6 +152,7 @@
     // A focused native summary also emits click for Enter and Space.
     heading.addEventListener('click',event=>{
       event.preventDefault();details.open=!details.open;update();remember(details);
+      if(details.open)reveal(details.querySelector('.room-markdown,.activity-list'));
     });
     details.ontoggle=()=>{if(details.isConnected){update();remember(details);}};
     return details;
@@ -120,5 +175,5 @@
       d.querySelector('summary').focus({preventScroll:true});break;
     }};
   }
-  window.roomFormat={response,rememberIn,disclosure};
+  window.roomFormat={response,rememberIn,disclosure,updateLive,motion,reveal,canMove};
 })();
