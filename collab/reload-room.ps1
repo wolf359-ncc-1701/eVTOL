@@ -1,5 +1,18 @@
+param([switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
 $room = (Resolve-Path -LiteralPath $PSScriptRoot).Path
+$node = (Get-Command node.exe).Source
+$sources = Get-Content -Encoding utf8 -Raw -LiteralPath (Join-Path $room 'release-files.json') | ConvertFrom-Json
+$count = 0
+foreach ($src in $sources) {
+  if ($src -isnot [string]) { throw 'Invalid release source list.' }
+  if ($src -notmatch '\.m?js$') { continue }
+  & $node --check (Join-Path $room $src)
+  if ($LASTEXITCODE -ne 0) {throw "Syntax error in $src"}
+  $count++
+}
+if ($count -eq 0) { throw 'No scripts found in the release manifest.' }
+if ($CheckOnly) { Write-Output "Preflight passed for $count scripts."; return }
 $base = 'http://127.0.0.1:8787'
 $key = [IO.File]::ReadAllText((Join-Path $room 'data/owner.key')).Trim()
 $auth = @{ Authorization = "Bearer $key" }
@@ -10,14 +23,8 @@ $socket = @(Get-NetTCPConnection -State Listen -LocalAddress '127.0.0.1' -LocalP
 if ($socket.Count -ne 1) { throw 'Expected one loopback listener.' }
 $old = Get-CimInstance Win32_Process -Filter "ProcessId=$($socket[0].OwningProcess)"
 if ($old.Name -ne 'node.exe' -or $old.CommandLine -notmatch '(?:^|[ /\\"])server\.mjs"?\s*$') { throw 'Listener is not the room Node process.' }
-$node = (Get-Command node.exe).Source
 Push-Location -LiteralPath $room
 try {
-  $sources = @(Get-Content -Encoding utf8 -Raw -LiteralPath (Join-Path $room 'release-files.json') | ConvertFrom-Json)
-  foreach ($src in $sources | Where-Object { $_ -match '\.m?js$' }) {
-    & $node --check $src
-    if ($LASTEXITCODE -ne 0) {throw "Syntax error in $src"}
-  }
   @'
 const {DatabaseSync,backup}=require('node:sqlite'),fs=require('node:fs'),path=require('node:path');
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
