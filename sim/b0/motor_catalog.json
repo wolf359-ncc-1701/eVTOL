@@ -1,0 +1,58 @@
+[
+    {
+        "brand":  "SunnySky",
+        "model":  "V3508",
+        "kv":  380,
+        "rm_mohm":  257,
+        "io_a_10v":  0.3,
+        "mass_g":  97,
+        "pmax_w":  450,
+        "imax_a":  18,
+        "imax_note":  "30s",
+        "cells":  "6S",
+        "price_cny":  null,
+        "source_url":  "https://en.rcsunnysky.com/v-multi-rotorefficiencytype/1079.html"
+    },
+    {
+        "brand":  "SunnySky",
+        "model":  "X2820-III",
+        "kv":  570,
+        "rm_mohm":  53,
+        "io_a_10v":  0.83,
+        "mass_g":  145,
+        "pmax_w":  1325,
+        "imax_a":  53,
+        "imax_note":  "30s",
+        "cells":  "6S",
+        "price_cny":  null,
+        "source_url":  "https://en.rcsunnysky.com/x-fixedwingseries/45.html"
+    },
+    {
+        "brand":  "SunnySky",
+        "model":  "X3520-III",
+        "kv":  560,
+        "rm_mohm":  23,
+        "io_a_10v":  1.1,
+        "mass_g":  219,
+        "pmax_w":  880,
+        "imax_a":  40,
+        "imax_note":  "rated",
+        "cells":  "6S",
+        "price_cny":  null,
+        "source_url":  "https://en.rcsunnysky.com/x-fixedwingseries/57.html"
+    },
+    {
+        "brand":  "SunnySky",
+        "model":  "X4110S",
+        "kv":  400,
+        "rm_mohm":  78,
+        "io_a_10v":  0.5,
+        "mass_g":  149,
+        "pmax_w":  1125,
+        "imax_a":  45,
+        "imax_note":  "30s",
+        "cells":  "6S",
+        "price_cny":  null,
+        "source_url":  "https://en.rcsunnysky.com/xs-multi-rotorpowered/1087.html"
+    }
+]
