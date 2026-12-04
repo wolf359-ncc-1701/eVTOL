@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1160" viewBox="0 0 1200 1160" role="img" aria-labelledby="figure-title figure-desc">
+  <title id="figure-title">B0 eVTOL 概念总览</title>
+  <desc id="figure-desc">面向民用短距小件运输的 B0 概念三视图。机鼻在左，X 向机尾，Y 为机身横向，Z 向上。前后桨毂位于不同高度，每个桨盘直径 1020 毫米。居中货盒向正 Y 方向抽出，电池安装区位于货盒上方。图为概念示意，非加工图。</desc>
+  <defs>
+    <style>
+      svg { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "WenQuanYi Micro Hei", sans-serif; fill: #162a38; }
+      .eyebrow { font-size: 16px; font-weight: 700; letter-spacing: 2px; fill: #116759; }
+      .title { font-size: 39px; font-weight: 700; }
+      .subtitle { font-size: 20px; fill: #425b6b; }
+      .panel-title { font-size: 25px; font-weight: 700; }
+      .label { font-size: 19px; font-weight: 700; }
+      .detail { font-size: 17px; fill: #425b6b; }
+      .small { font-size: 15px; fill: #425b6b; }
+      .dim-text { font-size: 18px; font-weight: 700; fill: #334e60; }
+      .numbers { font-variant-numeric: tabular-nums; }
+      .front-text { fill: #195c93; }
+      .rear-text { fill: #73418c; }
+      .cargo-text { fill: #116759; }
+      .panel { fill: #ffffff; stroke: #d8e2e9; stroke-width: 1.5; }
+      .rule { fill: none; stroke: #e2eaf0; stroke-width: 1.5; }
+      .dim { fill: none; stroke: #607789; stroke-width: 1.4; marker-start: url(#dimension-arrow); marker-end: url(#dimension-arrow); }
+      .ext { fill: none; stroke: #a3b3bf; stroke-width: 1.2; }
+      .axis { fill: none; stroke: #587184; stroke-width: 1.6; marker-end: url(#axis-arrow); }
+      .centerline { fill: none; stroke: #a3b3bf; stroke-width: 1.2; stroke-dasharray: 9 5 2 5; }
+      .hidden-skid { fill: none; stroke: #678296; stroke-width: 1.5; stroke-dasharray: 5 5; }
+      .ground { fill: none; stroke: #8da2b1; stroke-width: 1.4; }
+      .envelope { fill: #edf3f7; stroke: #678296; stroke-width: 1.6; stroke-dasharray: 7 5; }
+      .hull { fill: #f7fafc; stroke: #344f62; stroke-width: 2; stroke-linejoin: round; }
+      .skid { fill: none; stroke: #344f62; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
+      .nacelle { fill: #dce6ed; stroke: #344f62; stroke-width: 2; stroke-linejoin: round; }
+      .pivot { fill: #fff; stroke: #344f62; stroke-width: 1.7; }
+      .front-disc { fill: #e7f3fc; fill-opacity: .72; stroke: #286ba4; stroke-width: 2; stroke-dasharray: 9 6; }
+      .rear-disc { fill: #f2e9f8; fill-opacity: .59; stroke: #84539b; stroke-width: 2; stroke-dasharray: 3 5; }
+      .front-sweep { fill: none; stroke: #286ba4; stroke-width: 2.5; stroke-dasharray: 9 6; }
+      .rear-sweep { fill: none; stroke: #84539b; stroke-width: 2.5; stroke-dasharray: 3 5; }
+      .front-hub { fill: #286ba4; stroke: #fff; stroke-width: 2; }
+      .rear-hub { fill: #84539b; stroke: #fff; stroke-width: 2; }
+      .cargo { fill: #dcf2ea; stroke: #228372; stroke-width: 1.8; }
+      .ghost { fill: #effaf5; fill-opacity: .94; stroke: #228372; stroke-width: 1.8; stroke-dasharray: 6 4; }
+      .cargo-arrow { fill: none; stroke: #228372; stroke-width: 2.2; marker-end: url(#teal-arrow); }
+      .battery { fill: #fff0ca; stroke: #a36c15; stroke-width: 1.4; }
+      .icon-tile { fill: #edf4f7; }
+    </style>
+    <marker id="dimension-arrow" markerWidth="7" markerHeight="7" viewBox="0 0 8 8" refX="7" refY="4" orient="auto-start-reverse">
+      <path d="M1 1 L7 4 L1 7" fill="none" stroke="#607789" stroke-width="1.2"/>
+    </marker>
+    <marker id="axis-arrow" markerWidth="8" markerHeight="8" viewBox="0 0 8 8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8Z" fill="#587184"/>
+    </marker>
+    <marker id="teal-arrow" markerWidth="8" markerHeight="8" viewBox="0 0 8 8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8Z" fill="#228372"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="1160" fill="#f3f7fa"/>
+  <path d="M30 126H1170" stroke="#c5d8e1" stroke-width="2"/>
+  <path d="M30 126H185" stroke="#228372" stroke-width="3"/>
+  <text x="33" y="32" class="eyebrow">民用短距小件运输</text>
+  <text x="30" y="81" class="title">B0 eVTOL 概念总览</text>
+  <text x="33" y="113" class="subtitle numbers">机身包络 1300 × 360 × 320　｜　尺寸单位 mm</text>
+  <rect x="985" y="44" width="185" height="42" rx="21" fill="#dcf2ea"/>
+  <text x="1077.5" y="71" text-anchor="middle" class="label cargo-text">示意 · 非加工图</text>
+
+  <!-- Side and plan share the same X origin and scale: X = 420 + 0.4x. -->
+  <g id="side-view">
+    <rect x="30" y="144" width="774" height="414" rx="17" class="panel"/>
+    <text x="52" y="182" class="panel-title">侧视</text>
+    <text x="781" y="181" text-anchor="end" class="detail">机鼻在左 · +X 向机尾 · +Z 向上</text>
+
+    <!-- Z = 500 − 0.4z. Sweeps shown in horizontal reference attitude. -->
+    <path d="M76 296H484 M76 290V302 M484 290V302" class="front-sweep"/>
+    <path d="M356 232H764 M356 226V238 M764 226V238" class="rear-sweep"/>
+    <text x="280" y="278" text-anchor="middle" class="label front-text numbers">前桨毂 (−350, 0, 510)</text>
+    <text x="560" y="214" text-anchor="middle" class="label rear-text numbers">后桨毂 (+350, 0, 670)</text>
+    <path d="M280 296V328 M560 232V328" class="centerline"/>
+
+    <rect x="160" y="328" width="520" height="128" class="envelope"/>
+    <path d="M166 397Q176 367 233 350L288 335H580Q624 335 669 381L674 400Q669 431 611 441L550 451H273Q196 451 169 420Z" class="hull"/>
+    <path d="M194 396L218 388H242 M654 399L635 394H620" class="ext"/>
+    <text x="216" y="425" text-anchor="middle" class="small">机鼻</text>
+    <rect x="308" y="355" width="224" height="92" rx="7" class="cargo"/>
+    <rect x="320" y="334" width="200" height="17" rx="4" class="battery"/>
+    <text x="420" y="348" text-anchor="middle" font-size="15" fill="#775016">电池独立安装区</text>
+    <text x="420" y="408" text-anchor="middle" class="label cargo-text">居中货盒</text>
+
+    <path d="M265 300H295L292 333Q280 343 268 333Z M545 246H575L572 281Q560 291 548 281Z" class="nacelle"/>
+    <path d="M553 285V334H567V285" class="nacelle"/>
+    <circle cx="280" cy="324" r="5.7" class="pivot"/>
+    <circle cx="560" cy="273" r="5.7" class="pivot"/>
+    <circle cx="280" cy="296" r="7" class="front-hub"/>
+    <circle cx="560" cy="232" r="7" class="rear-hub"/>
+
+    <path d="M277 450L260 495 M567 450L585 495 M207 484Q212 499 228 499H618Q629 499 636 493" class="skid"/>
+    <path d="M52 500H781" class="ground"/>
+    <text x="56" y="488" class="detail numbers">地面 z = 0</text>
+    <text x="777" y="322" text-anchor="end" class="small numbers">z = 430</text>
+    <text x="777" y="451" text-anchor="end" class="small numbers">z = 110</text>
+    <path d="M680 328H778 M680 456H778" class="ext"/>
+    <path d="M160 328H129 M160 456H129" class="ext"/>
+    <path d="M137 328V456" class="dim"/>
+    <text x="118" y="392" text-anchor="middle" transform="rotate(-90 118 392)" class="dim-text numbers">320</text>
+    <path d="M160 505V535 M680 505V535" class="ext"/>
+    <path d="M160 528H680" class="dim"/>
+    <rect x="386" y="512" width="68" height="28" rx="6" fill="#ffffff"/>
+    <text x="420" y="535" text-anchor="middle" class="dim-text numbers">1300</text>
+  </g>
+
+  <g id="top-view">
+    <rect x="30" y="574" width="774" height="536" rx="17" class="panel"/>
+    <text x="52" y="612" class="panel-title">俯视</text>
+    <text x="781" y="611" text-anchor="end" class="detail numbers">总包络 1720 × 1020　｜　每盘 Ø1020</text>
+
+    <!-- Y = 866 − 0.4y. The displaced box is a schematic extraction position. -->
+    <circle cx="280" cy="866" r="204" class="front-disc"/>
+    <circle cx="560" cy="866" r="204" class="rear-disc"/>
+    <path d="M76 658V637 M764 658V637 M560 662H781 M560 1070H781" class="ext"/>
+    <path d="M76 643H764 M775 662V1070" class="dim"/>
+    <rect x="386" y="629" width="68" height="27" rx="6" fill="#ffffff"/>
+    <text x="420" y="649" text-anchor="middle" class="dim-text numbers">1720</text>
+    <text x="790" y="866" text-anchor="middle" transform="rotate(-90 790 866)" class="dim-text numbers">1020</text>
+
+    <text x="200" y="751" text-anchor="middle" class="label front-text">前桨盘</text>
+    <text x="655" y="751" text-anchor="middle" class="label rear-text">后桨盘</text>
+    <path d="M222 774H612 M222 958H612" class="hidden-skid"/>
+    <path d="M76 866H764" class="centerline"/>
+    <rect x="160" y="794" width="520" height="144" class="envelope"/>
+    <path d="M166 866Q172 818 236 806L286 799H578Q639 802 672 849L674 866L672 883Q639 930 578 933H286L236 926Q172 914 166 866Z" class="hull"/>
+    <path d="M180 866H660" class="centerline"/>
+    <text x="216" y="851" text-anchor="middle" class="small">机鼻</text>
+    <rect x="264" y="850" width="32" height="32" rx="7" class="nacelle"/>
+    <rect x="544" y="850" width="32" height="32" rx="7" class="nacelle"/>
+    <circle cx="280" cy="866" r="7" class="front-hub"/>
+    <circle cx="560" cy="866" r="7" class="rear-hub"/>
+    <rect x="308" y="804" width="224" height="124" rx="7" class="cargo"/>
+    <text x="420" y="854" text-anchor="middle" class="label cargo-text">居中货盒</text>
+    <text x="420" y="883" text-anchor="middle" class="detail numbers">最大外形 560 × 310 × 230</text>
+
+    <rect x="308" y="662" width="224" height="124" rx="9" class="ghost"/>
+    <text x="420" y="733" text-anchor="middle" class="label cargo-text">抽出位置示意</text>
+    <path d="M548 823V766" class="cargo-arrow"/>
+    <text x="563" y="790" class="label cargo-text">+Y 侧抽</text>
+    <rect x="52" y="1078" width="730" height="22" rx="5" fill="#ffffff"/>
+    <text x="417" y="1095" text-anchor="middle" class="detail">圆形表示桨盘扫掠。投影虽重叠，前后桨盘高度不同。</text>
+  </g>
+
+  <g id="front-view">
+    <rect x="820" y="144" width="350" height="414" rx="17" class="panel"/>
+    <text x="842" y="182" class="panel-title">正视</text>
+    <text x="1148" y="180" text-anchor="end" class="detail">自机鼻向机尾看</text>
+    <path d="M842 196H1148" class="rule"/>
+    <path d="M856 224H894" class="front-sweep"/>
+    <text x="904" y="230" class="detail front-text numbers">前桨盘 z = 510</text>
+    <path d="M856 254H894" class="rear-sweep"/>
+    <text x="904" y="260" class="detail rear-text numbers">后桨盘 z = 670</text>
+
+    <!-- Front projection uses 0.27 px/mm; +Y is to the viewer's left. -->
+    <path d="M995 290V501" class="centerline"/>
+    <path d="M857.3 319.1H1132.7 M857.3 314V324 M1132.7 314V324" class="rear-sweep"/>
+    <path d="M857.3 362.3H1132.7 M857.3 357V367 M1132.7 357V367" class="front-sweep"/>
+    <path d="M989 322H1001V390H989Z" class="nacelle" opacity=".45"/>
+    <path d="M985 365H1005L1002 390H988Z" class="nacelle"/>
+    <circle cx="995" cy="319.1" r="6.5" class="rear-hub"/>
+    <circle cx="995" cy="362.3" r="6.5" class="front-hub"/>
+    <rect x="946.4" y="383.9" width="97.2" height="86.4" class="envelope"/>
+    <path d="M959 394Q995 382 1031 394Q1047 406 1040 444Q1037 463 1018 466H972Q953 463 950 444Q943 406 959 394Z" class="hull"/>
+    <text x="995" y="425" text-anchor="middle" class="dim-text numbers">360</text>
+    <path d="M947 436H1043" class="dim"/>
+    <path d="M969 466L936 496 M1021 466L1054 496 M932.9 496H942 M1048 496H1057.1" class="skid"/>
+    <path d="M844 500H1146" class="ground"/>
+    <path d="M932.9 507V534 M1057.1 507V534" class="ext"/>
+    <path d="M932.9 526H1057.1" class="dim"/>
+    <rect x="955" y="513" width="80" height="25" rx="5" fill="#ffffff"/>
+    <text x="995" y="533" text-anchor="middle" class="dim-text numbers">约 460</text>
+    <path d="M1124 469H1088 M1124 469V429" class="axis"/>
+    <text x="1087" y="460" text-anchor="middle" class="small">+Y</text>
+    <text x="1124" y="420" text-anchor="middle" class="small">+Z</text>
+  </g>
+
+  <g id="modules">
+    <rect x="820" y="574" width="350" height="536" rx="17" class="panel"/>
+    <text x="842" y="612" class="panel-title">模块示意</text>
+    <path d="M842 631H1148 M842 747H1148 M842 860H1148 M842 973H1148" class="rule"/>
+
+    <rect x="844" y="655" width="68" height="68" rx="12" class="icon-tile"/>
+    <path d="M856 672H896" class="front-sweep"/>
+    <circle cx="876" cy="672" r="5" class="front-hub"/>
+    <path d="M876 679V694" class="cargo-arrow"/>
+    <path d="M858 706V699H893V706Z" class="nacelle"/>
+    <text x="928" y="683" class="label">可换旋翼座</text>
+    <text x="928" y="709" class="detail">前后旋翼模块接口</text>
+
+    <rect x="844" y="769" width="68" height="68" rx="12" class="icon-tile"/>
+    <g transform="rotate(-28 877 810)">
+      <rect x="870" y="787" width="14" height="32" rx="4" class="nacelle"/>
+    </g>
+    <circle cx="877" cy="810" r="5" class="pivot"/>
+    <circle cx="877" cy="810" r="1.6" fill="#344f62"/>
+    <path d="M888 786Q903 791 900 807" class="cargo-arrow"/>
+    <text x="928" y="797" class="label">倾转短舱</text>
+    <text x="928" y="823" class="detail">绕机身横轴（Y 轴）转动</text>
+
+    <rect x="844" y="882" width="68" height="68" rx="12" class="icon-tile"/>
+    <rect x="854" y="900" width="30" height="26" rx="3" class="envelope"/>
+    <rect x="867" y="907" width="26" height="18" rx="3" class="cargo"/>
+    <path d="M883 900H902" class="cargo-arrow"/>
+    <text x="928" y="906" class="label">侧抽货盒</text>
+    <text x="928" y="932" class="detail numbers">内尺寸 550 × 300 × 220</text>
+
+    <rect x="844" y="994" width="68" height="68" rx="12" class="icon-tile"/>
+    <path d="M864 1013L858 1039 M884 1013L893 1039 M851 1032Q853 1041 860 1041H899" class="skid"/>
+    <text x="928" y="1019" class="label">滑橇</text>
+    <text x="928" y="1045" class="detail numbers">外宽约 460</text>
+  </g>
+
+  <text x="33" y="1140" class="small">桨毂坐标按 (X, Y, Z) 标注 · 桨盘画在水平参考姿态</text>
+  <text x="1167" y="1140" text-anchor="end" class="small">俯视与侧视同尺度 · 正视缩小</text>
+</svg>
