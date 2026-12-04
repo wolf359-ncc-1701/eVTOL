@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1160" viewBox="0 0 1200 1160" role="img" aria-labelledby="figure-title figure-desc">
-  <title id="figure-title">B0 eVTOL 概念总览</title>
-  <desc id="figure-desc">面向民用短距小件运输的 B0 概念三视图。机鼻在左，X 向机尾，Y 为机身横向，Z 向上。前后桨毂位于不同高度，每个桨盘直径 1020 毫米。居中货盒向正 Y 方向抽出，电池安装区位于货盒上方。图为概念示意，非加工图。</desc>
+  <title id="figure-title">eVTOL 基线布局示意</title>
+  <desc id="figure-desc">面向民用短距小件运输的基线布局三视图，桨头仅为占位。机鼻在左，X 向机尾，Y 为机身横向，Z 向上。前后桨毂位于不同高度，每个桨盘直径 1020 毫米。居中货盒向正 Y 方向抽出，电池安装区位于货盒上方。图为概念示意，非加工图。</desc>
   <defs>
     <style>
       svg { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "WenQuanYi Micro Hei", sans-serif; fill: #162a38; }
@@ -57,7 +57,7 @@
   <path d="M30 126H1170" stroke="#c5d8e1" stroke-width="2"/>
   <path d="M30 126H185" stroke="#228372" stroke-width="3"/>
   <text x="33" y="32" class="eyebrow">民用短距小件运输</text>
-  <text x="30" y="81" class="title">B0 eVTOL 概念总览</text>
+  <text x="30" y="81" class="title">eVTOL 基线布局示意</text>
   <text x="33" y="113" class="subtitle numbers">机身包络 1300 × 360 × 320　｜　尺寸单位 mm</text>
   <rect x="985" y="44" width="185" height="42" rx="21" fill="#dcf2ea"/>
   <text x="1077.5" y="71" text-anchor="middle" class="label cargo-text">示意 · 非加工图</text>

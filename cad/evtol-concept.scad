@@ -108,7 +108,7 @@ module rotor_head(show_blades, show_envelope) {
 
 module pod(moving, show_blades, show_envelope) {
     color(moving ? module_color : shell_color)
-        block_at([0, 0, -48], [152, 118, 62]); // Motor, transmission and swashplate envelope
+        block_at([0, 0, -48], [152, 118, 62]); // Electric drive envelope; the tilt-hinge rotor head is represented schematically
     rotor_head(show_blades, show_envelope);
 }
 
