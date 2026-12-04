@@ -5,7 +5,7 @@ import {once} from 'node:events';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:net';
 import {fileURLToPath} from 'node:url';
-import {office} from './office-fixture.mjs';
+import {office,zip} from './office-fixture.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -57,11 +57,23 @@ test('upload nonce deduplicates one chat card, references, file metadata and byt
 });
 
 test('Office member extraction for genuine minimal OPC ZIP packages',()=>{
-  for(const [ext,expected] of [['docx','Word & text'],['xlsx','Sheet label · 42'],['pptx','Slide caption']])
+  for(const [ext,expected,mime] of [
+    ['docx','Word & text','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    ['xlsx','Sheet label · 42','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    ['pptx','Slide caption','application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+  ])
     for(const method of [0,8]){
       const doc=snippet('example.'+ext,office(ext,method));assert.equal(doc.kind,'office');assert.equal(doc.text,expected);
-      assert.equal(doc.truncated,false);assert.equal(doc.url,undefined);
+      assert.equal(doc.mime,mime);assert.equal(doc.truncated,false);assert.equal(doc.url,undefined);
     }
+});
+
+test('a ZIP with an Office-looking part or the wrong Office extension stays generic',()=>{
+  const zipOnly=zip({'word/document.xml':'<w:t>ordinary ZIP contents</w:t>'},8);
+  for(const file of [zipOnly,office('xlsx')]){
+    const result=snippet('renamed.docx',file);
+    assert.equal(result.kind,'other');assert.equal(result.mime,'application/octet-stream');assert.equal(result.url,undefined);
+  }
 });
 
 test('active source formats remain inert text and binary formats are sniffed',()=>{
@@ -155,6 +167,15 @@ test('real loopback HTTP server protects preview, download and byte ranges, incl
     }
     const text=await (await fetch(base+'/api/files?thread=general&name=a.html',{method:'POST',headers:auth,body:'<h1>sample</h1>'})).json();
     assert.equal((await fetch(base+'/api/media/'+text.id,{headers:auth})).status,415);
+    const officeBytes=office('docx');
+    const doc=await (await fetch(base+'/api/files?thread=general&name=sample.docx',{method:'POST',headers:auth,body:officeBytes})).json();
+    const officePreview=await (await fetch(base+'/api/preview/'+doc.id,{headers:auth})).json();
+    assert.equal(officePreview.mime,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    assert.equal((await fetch(base+'/api/media/'+doc.id,{headers:auth})).status,415);
+    const officeDownload=await fetch(base+'/api/files/'+doc.id,{headers:auth});
+    assert.equal(officeDownload.headers.get('content-type'),'application/octet-stream');
+    assert.match(officeDownload.headers.get('content-disposition'),/^attachment/);
+    assert.deepEqual(Buffer.from(await officeDownload.arrayBuffer()),officeBytes);
     assert.equal((await post('/api/withdraw',{id:a.messageId})).status,200);
     for(const api of paths)assert.equal((await fetch(base+api,{headers:auth})).status,404);
     assert.equal((await fetch(base+args,{method:'POST',headers:auth,body:png})).status,410);

@@ -60,3 +60,28 @@ test('Codex will not start a turn with missing environment state, approvals or a
   await open(thread([]),{data:[disabled]});
   for(const [t,s] of [[thread(null),{data:[]}],[thread(['host']),{data:[]}],[thread([],'on-request'),{data:[]}],[thread([]),{data:[{...disabled,runtimeStatus:'unknown'}]}],[thread([]),{data:[{...disabled,tools:{run:{}}}]}],[thread([]),{data:[],nextCursor:'more'}]])await assert.rejects(()=>open(t,s),/无法核实/);
 });
+const badToolReply='{"room_list":"repo"}'+'extraneous model-channel text';
+test('a mixed tool response is corrected before use and never becomes a delivery',async()=>{
+  let n=0,reads=0;const events=[];
+  const final=await runSession({profile:profileFor('hydrogen'),prompt:'build report',formats:['docx'],
+    scope:{overview:'synthetic workspace',list:key=>{assert.equal(key,'repo');reads++;return 'repo/expected-file.md';}},
+    emit:e=>events.push(e),generate:async p=>{n++;
+      assert.ok(!p.includes('extraneous model-channel text'));
+      if(n===1)return badToolReply;
+      if(n===2){assert.match(p,/重新|重试/);return '{"room_list":"repo"}';}
+      assert.match(p,/repo\/expected-file.md/);return 'The expected file was found.';}});
+  assert.equal(final,'The expected file was found.');assert.equal(n,3);assert.equal(reads,1);
+  assert.ok(events.some(e=>e.type==='status'&&/格式/.test(e.label)));
+  assert.ok(!JSON.stringify(events).includes('extraneous model-channel text'));
+});
+test('unrecoverable or incomplete tool frames fail closed after one corrective request',async()=>{
+  for(const raw of [badToolReply,'{"tool":"workspace.read","arguments":','```json\n{"room_read":"inputs/sample.txt"}\n```\nextra','【回复已截断】模型已达到输出上限，以下是已生成的部分。\n\n'+badToolReply]){
+    let n=0;await assert.rejects(()=>runSession({profile:profileFor('friend',{remote:true}),prompt:'task',scope:{overview:'fixture'},generate:async()=>{n++;return raw;}}),/工具|格式/);
+    assert.ok(n>=1&&n<=2);
+  }
+});
+test('a normal answer may document a tool in Markdown and may contain ordinary JSON',async()=>{
+  for(const msg of ['# Protocol\n\nExample: {"room_list":"repo"}.','{"tool":"lathe","speed":500}','{"version":2,"steps":["read","write"]}','```json\n{"version":2}\n```']){
+    assert.equal(await runSession({profile:profileFor('hydrogen'),prompt:'write',generate:async()=>msg}),msg);
+  }
+});

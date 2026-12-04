@@ -81,7 +81,10 @@ for(const width of [1280,390])test('remote output persists only within its accou
       live:{text:'远程流式正文',summary:'公开摘要文本'},activity:[
         {...entry(1,'正在读取资料'),type:'tool.start',tool:'workspace.read',callId:'c',outcome:'running',path:'inputs/notes.txt'},
         {...entry(2,'读取失败'),type:'tool.end',tool:'workspace.read',callId:'c',outcome:'error'},
-        {...entry(3,'已交付附件'),type:'artifact',fileId:'doc',path:'result.txt',outcome:'ok'}]};
+        {...entry(3,'已交付附件'),type:'artifact',fileId:'doc',path:'result.txt',outcome:'ok'},
+        {...entry(4,'执行器已领取任务'),type:'session.start',outcome:'running'},
+        {...entry(5,'远程执行器正在请求模型'),type:'model.start',outcome:'running'},
+        {...entry(6,'未收到结束事件'),type:'tool.start',tool:'workspace.read',callId:'unmatched',outcome:'running'}]};
     const prompt={id:1,thread:'a',kind:'chat',author:'甲',text:'用户消息',time:now};
     const final={id:5,thread:'a',kind:'result',author:a.agent,text:'远程最终正文',time:now,
       reasoningSummary:'公开摘要文本',taskId:'r',replyTo:1,fileIds:['doc']};
@@ -99,12 +102,20 @@ for(const width of [1280,390])test('remote output persists only within its accou
     await page.goto('https://room.test/');const live=page.locator('#live-results');await live.locator('article').waitFor();
     assert.doesNotMatch(await live.innerText(),/远程流式正文|公开摘要文本/);
     assert.match(await live.innerText(),/读取失败/);assert.match(await live.innerText(),/inputs\/notes\.txt/);
+    assert.equal(await live.locator('li[data-outcome="running"]').count(),3);
     const preview=live.getByRole('button',{name:'预览 result.txt',exact:true});await preview.click();
     assert.equal(await page.locator('dialog[open] h2').innerText(),'result.txt');await page.getByRole('button',{name:'关闭附件预览'}).click();
     await live.locator('.room-answer summary').click();await page.reload();await live.locator('article').waitFor();
     assert.match(await live.innerText(),/远程流式正文/);assert.doesNotMatch(await live.innerText(),/公开摘要文本/);
     a.status='done';state.messages.push(final);await page.evaluate(()=>sync());const answer=page.locator('[data-mid="5"]');
     assert.match(await answer.innerText(),/已完成/);assert.match(await answer.innerText(),/远程最终正文/);
+    await answer.locator('.task-activity summary').click();
+    const history=answer.locator('.task-activity'),startRows=history.locator('li').filter({hasText:/执行器已领取任务|远程执行器正在请求模型/});
+    assert.equal(await startRows.count(),2);
+    assert.equal(await startRows.locator('.activity-outcome').count(),0);
+    assert.deepEqual(await startRows.locator('time').evaluateAll(times=>times.map(time=>time.dateTime)),[new Date(now).toISOString(),new Date(now).toISOString()]);
+    assert.equal(await history.locator('li').filter({hasText:'未收到结束事件'}).locator('.activity-outcome').textContent(),'状态未知');
+    assert.equal(await history.locator('li').filter({hasText:'读取失败'}).locator('.activity-outcome').textContent(),'失败');
     await page.evaluate(()=>select('b'));assert.doesNotMatch(await answer.innerText(),/其他讨论的正文/);
     await page.evaluate(()=>select('a'));assert.match(await answer.innerText(),/远程最终正文/);
     state.tasks=[];await page.evaluate(()=>sync());assert.match(await answer.innerText(),/远程最终正文/);

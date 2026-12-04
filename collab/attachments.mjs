@@ -4,7 +4,7 @@ import os from 'node:os';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
-import {inflateRawSync} from 'node:zlib';
+import {crc32,inflateRawSync} from 'node:zlib';
 import {db,data,one,run,rows,publish,message} from './store.mjs';
 import {linkReply,validateReply,withdraw} from './thread-room.mjs';
 
@@ -38,7 +38,7 @@ export function bundleContext(files,{images=false,query=''}={}){
     let description;
     try{
       const p=preview(f);
-      if(p.kind==='text'||p.kind==='office'){
+      if((p.kind==='text'||p.kind==='office')&&typeof p.text==='string'){
         const max=Math.max(0,Math.min(12000,Math.floor(left/(files.length-i))));
         const snippet=extractPassages(p.text,max,query);left-=snippet.length;
         description={text:snippet,...(p.truncated||snippet.length<p.text.length?{truncated:true}:{})};
@@ -176,31 +176,59 @@ function removeStoredFile(f){
 const textLimit=65536;
 const textExtensions=new Set('txt md csv tsv json xml yaml yml js ts py css html htm svg sql log ini cfg conf ps1 sh bat cpp c h java rs toml step stp gcode diff patch'.split(' '));
 const decodeXml=s=>s.replace(/&(?:amp|lt|gt|quot|apos);/g,m=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&apos;':"'"}[m]));
+const officeFormats={
+  docx:{main:'word/document.xml',type:'wordprocessingml.document',root:'document',parts:/^word\/document\.xml$/},
+  xlsx:{main:'xl/workbook.xml',type:'spreadsheetml.sheet',root:'workbook',parts:/^xl\/(sharedStrings|worksheets\/sheet1)\.xml$/},
+  pptx:{main:'ppt/presentation.xml',type:'presentationml.presentation',root:'presentation',parts:/^ppt\/slides\/slide[1-4]\.xml$/},
+};
+const officePartLimit=2*1024*1024;
+function packageElements(xml,name){
+  const tags=xml?.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g,'').matchAll(new RegExp('<(?:[\\w.-]+:)?'+name+'\\s+([^<>]*)/?>','g'));
+  return Array.from(tags||[],m=>Object.fromEntries(Array.from(m[1].matchAll(/(?:^|\s)([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g),a=>[a[1],a[2]??a[3]])));
+}
 function officePreview(file,ext){
   const buf=fs.readFileSync(file),tail=buf.lastIndexOf(Buffer.from([80,75,5,6]));
-  if(tail<0||tail+22>buf.length)return null;
-  const names={docx:/^word\/document\.xml$/,xlsx:/^xl\/(sharedStrings|worksheets\/sheet1)\.xml$/,pptx:/^ppt\/slides\/slide[1-4]\.xml$/};
-  const chunks=[];let pos=buf.readUInt32LE(tail+16),truncated=false;
-  for(let i=0;i<Math.min(buf.readUInt16LE(tail+10),6000)&&pos+46<=tail;i++){
-    if(buf.readUInt32LE(pos)!==0x02014b50)break;
-    const len=buf.readUInt16LE(pos+28),name=buf.toString('utf8',pos+46,pos+46+len);
-    const start=buf.readUInt32LE(pos+42),compressed=buf.readUInt32LE(pos+20),size=buf.readUInt32LE(pos+24),method=buf.readUInt16LE(pos+10);
+  if(tail<0||tail+22>buf.length||tail+22+buf.readUInt16LE(tail+20)!==buf.length)return null;
+  const count=buf.readUInt16LE(tail+10),dir=buf.readUInt32LE(tail+16),entries=new Map();
+  if(count>6000||dir+buf.readUInt32LE(tail+12)!==tail||buf.readUInt32LE(tail+4)!==0||buf.readUInt16LE(tail+8)!==count)return null;
+  let pos=dir;
+  for(let i=0;i<count;i++){
+    if(pos+46>tail||buf.readUInt32LE(pos)!==0x02014b50)return null;
+    const len=buf.readUInt16LE(pos+28),rawName=buf.subarray(pos+46,pos+46+len),name=rawName.toString('utf8');
+    const entry={rawName,start:buf.readUInt32LE(pos+42),compressed:buf.readUInt32LE(pos+20),size:buf.readUInt32LE(pos+24),method:buf.readUInt16LE(pos+10),flags:buf.readUInt16LE(pos+8),checksum:buf.readUInt32LE(pos+16)};
     pos+=46+len+buf.readUInt16LE(pos+30)+buf.readUInt16LE(pos+32);
-    if(!names[ext].test(name)||chunks.length>=5)continue;
-    if(size>2*1024*1024||compressed>2*1024*1024||start+30>tail){truncated=true;continue;}
-    if(buf.readUInt32LE(start)!==0x04034b50)continue;
-    const n=start+30+buf.readUInt16LE(start+26)+buf.readUInt16LE(start+28);
-    if(n+compressed>tail)continue;
-    const packed=buf.subarray(n,n+compressed);
-    const plain=method===0?packed:method===8?inflateRawSync(packed,{maxOutputLength:2*1024*1024}):null;
-    if(!plain)continue;
-    const xml=plain.toString('utf8');
+    if(pos>tail||entries.has(name))return null;
+    entries.set(name,entry);
+  }
+  if(pos!==tail)return null;
+  function readPart(entry){
+    if(!entry)return null;
+    const {rawName,start,compressed,size,method,flags,checksum}=entry;
+    if(size>officePartLimit||compressed>officePartLimit||(flags&1)||start+30>dir||buf.readUInt32LE(start)!==0x04034b50||buf.readUInt16LE(start+8)!==method||buf.readUInt16LE(start+6)!==flags)return null;
+    const nameEnd=start+30+buf.readUInt16LE(start+26),body=nameEnd+buf.readUInt16LE(start+28);
+    if(body+compressed>dir||!buf.subarray(start+30,nameEnd).equals(rawName))return null;
+    const packed=buf.subarray(body,body+compressed);
+    const plain=method===0?packed:method===8?inflateRawSync(packed,{maxOutputLength:officePartLimit}):null;
+    return plain?.length===size&&crc32(plain)===checksum?plain.toString('utf8'):null;
+  }
+  const format=officeFormats[ext],mime='application/vnd.openxmlformats-officedocument.'+format.type;
+  const manifest=readPart(entries.get('[Content_Types].xml')),relationships=readPart(entries.get('_rels/.rels'));
+  if(!packageElements(manifest,'Override').some(a=>a.PartName==='/'+format.main&&a.ContentType===mime+'.main+xml'))return null;
+  const officeRelations=['http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument','http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument'];
+  if(!packageElements(relationships,'Relationship').some(a=>officeRelations.includes(a.Type)&&[format.main,'/'+format.main].includes(a.Target)&&(!a.TargetMode||a.TargetMode==='Internal')))return null;
+  const main=readPart(entries.get(format.main));
+  if(!main||!new RegExp('^\\s*(?:<\\?xml[^?]*\\?>\\s*)?(?:<!--[\\s\\S]*?-->\\s*)*<(?:[\\w.-]+:)?'+format.root+'(?:[\\s/>])').test(main))return null;
+  const chunks=[];let truncated=false;
+  for(const [name,entry] of entries){
+    if(!format.parts.test(name)||chunks.length>=5)continue;
+    const xml=name===format.main?main:readPart(entry);
+    if(xml===null){truncated=true;continue;}
     const tags=ext==='xlsx'?/<(?:t|v)(?:\s[^>]*)?>([^<]*)<\/(?:t|v)>/g:/<(?:w|a):t(?:\s[^>]*)?>([^<]*)<\/(?:w|a):t>/g;
     const parts=[];let length=0;
     for(const m of xml.matchAll(tags)){parts.push(decodeXml(m[1]));length+=m[1].length+1;if(length>=textLimit){truncated=true;break;}}
     if(parts.length)chunks.push(parts.join(ext==='xlsx'?' · ':' '));
   }
-  const result=chunks.join('\n');return result?{text:result.slice(0,textLimit),truncated:truncated||result.length>textLimit}:null;
+  const result=chunks.join('\n');return {mime,...(result?{text:result.slice(0,textLimit),truncated:truncated||result.length>textLimit}:{})};
 }
 export function preview(f){
   const file=path.join(data,'attachments',f.id),fd=fs.openSync(file,'r'),b=Buffer.alloc(Math.min(f.size,textLimit));
@@ -222,7 +250,7 @@ export function preview(f){
   else if(tag(4,'ftyp'))type=['m4a','m4b'].includes(ext)?'audio/mp4':'video/mp4';
   else if(starts(26,69,223,163)&&ext==='webm')type='video/webm';
   if(type)return {...info,kind:type==='application/pdf'?'pdf':type.split('/')[0],mime:type,url:'/api/media/'+f.id};
-  if(['docx','xlsx','pptx'].includes(ext)&&starts(80,75,3,4)){
+  if(Object.hasOwn(officeFormats,ext)&&starts(80,75,3,4)){
     try{const snippet=officePreview(file,ext);if(snippet)return {...info,kind:'office',...snippet};}catch{}
   }
   const utf16=starts(255,254)?'utf-16le':starts(254,255)?'utf-16be':null;

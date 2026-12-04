@@ -12,7 +12,7 @@ import {getCapabilities,routerModel} from './capabilities.mjs';
 import {storedOptions,saveUsage} from './task-options.mjs';
 import {connectingRepo,repository} from './repository.mjs';
 import {agentSpace} from './agent-space.mjs';
-import {profileFor,routerAgents,runSession,promptFor,dispatchTool} from './agent-runtime.mjs';
+import {profileFor,routerAgents,runSession,promptFor,dispatchTool,isControlOutput,controlFailure} from './agent-runtime.mjs';
 export {promptFor};
 import {requestedFormats,createArtifact,publishArtifact} from './artifact-factory.mjs';
 import {activity,withActivity} from './activity.mjs';
@@ -55,7 +55,7 @@ export function context(t,{images=false,excerpt=true}={}){
   const delegate=h?.mode==='allow'?'\n你可以选择向 @'+h.agent+' 交接一次。如果需要，在最终答复末尾单独一行写 /delegate @'+h.agent+' 和具体任务。':'';
   const quote=replyContext(t.source);
   const reference=quote?'引用的原消息（上下文资料）\n'+quote.author+' › '+quote.text.slice(0,4000)+'\n当前要求：\n':'';
-  return {history:history.map(x=>({author:x.author,text:(x.kind==='result'?publicAnswer(x.text):x.text).slice(0,4000)})),files,...(rich.text?{attachmentContext:rich.text}:{}),...(rich.images.length?{images:rich.images}:{}),instruction:reference+t.instruction+delegate};
+  return {history:history.map(x=>({author:x.author,text:(x.kind==='result'?(isControlOutput(x.text)?'（上次未取得有效正文）':publicAnswer(x.text)):x.text).slice(0,4000)})),files,...(rich.text?{attachmentContext:rich.text}:{}),...(rich.images.length?{images:rich.images}:{}),instruction:reference+t.instruction+delegate};
 }
 export async function prepareSession(raw,{remote=false,native=false,model='',signal}={}){
   const t=effectiveTask(raw),options=storedOptions(t.id);
@@ -87,6 +87,7 @@ export async function gemini(agent,prompt,signal,settings={}){
 }
 export function finish(t,text,ok=true,summary='',truncated=false,outputsToPublish=[]){
   if(one('SELECT status FROM tasks WHERE id=?',t.id)?.status!=='running')return;
+  if(isControlOutput(text)){ok=false;summary='';text=controlFailure;}
   if(ok){text=publicAnswer(text);if(!text.trim()){ok=false;text='模型未返回可显示的最终答复。';}}
   const events=[],profile=profileFor(t.agent,{remote:!local(t.agent),mode:storedOptions(t.id).mode||'execute'});
   db.exec('SAVEPOINT post_result');
@@ -166,8 +167,8 @@ async function execute(t){
     const before=writeOutputs?outputs(cwd):null;
     let summary='',truncated=false,model=profile.model;
     if(!codex&&(options.model||options.effort)){await getCapabilities(t.agent);model=routerModel(model,options.effort);}
-    const onUsage=u=>saveUsage(t,u),onSummary=s=>{summary=typeof s==='string'?s.slice(0,8000):'';},emit=e=>activity(t,e);
-    const onPartial=p=>{if(signal.aborted||/^\s*(?:\{|\x60\x60\x60json)/.test(p.text||''))return;
+    const onUsage=u=>saveUsage(t,u),onSummary=s=>{summary=typeof s==='string'?s.slice(0,8000):'';},emit=e=>{if(e.type==='model.start'){summary='';live.delete(t.id);}activity(t,e);};
+    const onPartial=p=>{if(signal.aborted||isControlOutput(p.text)||/^\s*(?:\{|\x60\x60\x60json)/i.test(publicAnswer(p.text,true)))return;
       const snapshot={text:publicAnswer(p.text,true).slice(0,64000),summary:typeof p.summary==='string'?p.summary.slice(0,8000):''};
       if(snapshot.text||snapshot.summary)live.set(t.id,snapshot);};
     const prompt=promptFor(ctx)+(native&&repository(t.thread)?'\n本讨论仓库位于工作目录的 repo 子目录。':'')+(writeOutputs?'\n可交付文件请放在当前项目 outputs 目录的第一层。':'');

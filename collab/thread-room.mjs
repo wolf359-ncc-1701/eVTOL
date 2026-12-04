@@ -1,5 +1,6 @@
 import {db,one,rows,run,uid,hash} from './store.mjs';
 import {publicAnswer} from './public-answer.mjs';
+import {isControlOutput} from './agent-runtime.mjs';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS room_thread_meta(thread TEXT PRIMARY KEY, createdBy TEXT, parentThread TEXT, forkMessage INTEGER);
@@ -32,7 +33,7 @@ function tx(fn){db.exec('SAVEPOINT room_action');try{const v=fn();db.exec('RELEA
 
 // For pre-migration AI messages the server nonce and the matching task give the source
 // without rewriting any history. A member-chosen nonce is never enough to create a link.
-const messageSelect=`SELECT m.id,m.thread,m.author,m.text,m.time,m.kind,s.summary AS savedSummary,
+const messageSelect=`SELECT m.id,m.thread,m.author,m.text,m.time,m.kind,s.summary AS savedSummary,orig.text AS originalText,
  (SELECT t.id FROM tasks t WHERE m.kind IN ('result','error') AND substr(m.nonce,1,4)='job:' AND t.id=substr(m.nonce,5) AND t.thread=m.thread AND t.agent=m.author AND t.source<m.id) AS taskId,
  COALESCE(mm.replyTo,(SELECT t.source FROM tasks t JOIN messages src ON src.id=t.source AND src.thread=m.thread
    WHERE m.kind IN ('result','error') AND t.id=substr(m.nonce,5) AND substr(m.nonce,1,4)='job:' AND t.agent=m.author AND t.thread=m.thread AND t.source<m.id)) AS replyTo,
@@ -41,7 +42,14 @@ const messageSelect=`SELECT m.id,m.thread,m.author,m.text,m.time,m.kind,s.summar
  FROM messages m LEFT JOIN room_message_meta mm ON mm.id=m.id
  LEFT JOIN messages orig ON orig.id=mm.origin LEFT JOIN room_message_meta om ON om.id=orig.id
  LEFT JOIN room_result_summary s ON s.message=COALESCE(mm.origin,m.id)`;
-function expose(m){const {copiedFrom,savedSummary,...v}=m;return {...v,canonicalId:m.originMessage,text:m.withdrawn?tombstone:m.kind==='result'?publicAnswer(m.text):m.text,...(!m.withdrawn&&m.kind==='result'&&savedSummary?{reasoningSummary:savedSummary}:{}),withdrawn:!!m.withdrawn,inherited:copiedFrom!=null};}
+function expose(m){
+  const {copiedFrom,savedSummary,originalText,...v}=m;
+  const result=m.kind==='result',answer=result?publicAnswer(m.text):m.text;
+  const invalidDelivery=!!(!m.withdrawn&&result&&isControlOutput(originalText==null?answer:publicAnswer(originalText)));
+  return {...v,canonicalId:m.originMessage,text:m.withdrawn?tombstone:invalidDelivery?'这次任务将工具请求当作最终回复，交付无效。':answer,
+    ...(invalidDelivery?{invalidDelivery}:{}),
+    ...(!m.withdrawn&&result&&!invalidDelivery&&savedSummary?{reasoningSummary:savedSummary}:{}),withdrawn:!!m.withdrawn,inherited:copiedFrom!=null};
+}
 export const roomMessages=()=>rows(messageSelect+' ORDER BY m.id').map(expose);
 function msg(id){const v=one(messageSelect+' WHERE m.id=?',id);return v?expose(v):null;}
 export function recordCreator(id,name){

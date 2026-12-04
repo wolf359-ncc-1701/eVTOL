@@ -67,3 +67,4 @@ dialog{border:1px solid #bfccd8;border-radius:12px;max-width:min(430px,92vw);wid
 .task-unlinked{margin:8px 0;color:var(--quiet);font-size:12px}
 @media(max-width:650px){.room-answer>summary,.room-summary>summary,.task-activity>summary{min-height:44px;align-content:center}}
 .msg-plugins{display:flex;gap:5px;flex-wrap:wrap;margin:4px 0}.msg-plugins .msg-tag{color:#3f5c59;background:#e8eee9}
+.msg .invalid-delivery{border-inline-start:3px solid #a66a35;background:#faf0e5;color:#713f24;padding:8px 10px;border-radius:4px}

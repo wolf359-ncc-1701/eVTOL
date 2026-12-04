@@ -256,7 +256,7 @@
   function card(f,{compact=false}={}){
     const root=el('div','rf-card');if(!idOf(f)){root.append(el('span','','附件不可用'));return root;}
     const name=String(f.name||'附件'),main=button('',()=>preview(f),'预览 '+name);main.className='rf-card-main';
-    const info=el('span','rf-info');info.append(el('strong','',name),el('small','',bytes(f.size)+' · 预览'));
+    const info=el('span','rf-info');info.append(el('strong','',name),el('small','',bytes(f.size)+(f.invalidDelivery?' · 历史交付无效':' · 预览')));
     const icon=kindIcon(name);if(!compact&&/\.(?:jpe?g|png|gif|webp|avif|bmp|ico)$/i.test(name))lazy(icon,idOf(f));
     main.append(icon,info);root.append(main);fileActions(root,f);return root;
   }
@@ -273,6 +273,7 @@
     head.append(title,button('关闭',()=>dialog.close(),'关闭附件预览'));
     const sub=el('p','rf-sub',bytes(f.size)),view=el('div','rf-view'),status=el('p','','正在读取预览…');status.setAttribute('role','status');view.append(status);
     const foot=el('div','rf-foot');fileActions(foot,f);dialog.replaceChildren(head,sub,view,foot);if(!dialog.open)dialog.showModal();
+    if(f.invalidDelivery){status.textContent='此文件来自无效的历史交付，可能包含工具请求。可下载查看原件。';return;}
     try{
       const res=await fetch(url('preview',id),{credentials:'same-origin',redirect:'error',signal:ctl.signal});if(!res.ok)throw Error();
       const p=await res.json();if(ctl.signal.aborted||controller!==ctl)return;

@@ -132,3 +132,29 @@ test('worker workspace tools stop at its live job and cannot read another discus
   assert.match((await (await lookup(name)).json()).text,/this-room-only/);
   await call('cancel',token,{id});assert.equal((await lookup(name)).status,403);
 }));
+test('mixed tool output never produces an attachment, success, or follow-up',()=>fixture(async({call,token,calls})=>{
+  const {job}=await (await call('messages',token,{thread:'general',text:'@hydrogen 生成 Word 文档\n/then @neon 核对结果',nonce:'bad-frame'})).json();
+  let s;for(let i=0;i<100;i++){s=await (await call('state')).json();if(['done','failed'].includes(s.tasks.find(x=>x.id===job)?.status))break;await delay(90);}
+  assert.equal(s.tasks.find(x=>x.id===job).status,'failed');assert.equal(s.files.length,0);assert.equal(s.tasks.length,1);
+  assert.equal(calls.length,2);assert.ok(!JSON.stringify(s).includes('PRIVATE-SYNTHETIC-TAIL'));
+},{answer:()=>'{"room_list":"repo"}PRIVATE-SYNTHETIC-TAIL'}));
+test('old remote worker cannot publish a tool frame through the final-result API',()=>fixture(async({call,token})=>{
+  const w=(await (await call('invite',token,{role:'worker',name:'old-model'})).json()).token;
+  const {job}=await (await call('messages',token,{thread:'general',text:'@old-model 生成 Word 文档',nonce:'remote-frame'})).json();
+  await call('worker/claim',w,{capabilities:{}});
+  await call('worker/finish',w,{id:job,ok:true,text:'{"room_list":"repo"}PRIVATE-SYNTHETIC-TAIL',reasoningSummary:'PRIVATE-STALE-SUMMARY'});
+  const s=await (await call('state')).json();assert.equal(s.tasks[0].status,'failed');assert.equal(s.files.length,0);
+  assert.doesNotMatch(JSON.stringify(s),/PRIVATE-SYNTHETIC-TAIL|PRIVATE-STALE-SUMMARY/);
+}));
+test('repaired Hydrogen request reads actual bytes then delivers only the final Word text',()=>fixture(async({call,token,calls,base})=>{
+  const u=await fetch(base+'/api/files?thread=general&name=notes.txt',{method:'POST',headers:{Authorization:'Bearer '+token},body:'Apricot 472'});assert.ok(u.ok);
+  const {job}=await (await call('messages',token,{thread:'general',text:'@hydrogen 生成 Word 文档，核对 notes.txt',nonce:'repaired-doc'})).json();
+  let s;for(let i=0;i<100;i++){s=await (await call('state')).json();if(['done','failed'].includes(s.tasks.find(x=>x.id===job)?.status))break;await delay(90);}
+  const task=s.tasks.find(x=>x.id===job);assert.equal(task.status,'done');assert.equal(calls.length,3);
+  assert.ok(task.activity.some(e=>e.type==='file.read'&&e.path?.endsWith('-notes.txt')));
+  const f=s.files.find(f=>f.name.endsWith('.docx'));assert.ok(f);
+  const {text}=await (await call('preview/'+f.id,token)).json();assert.match(text,/Apricot 472/);
+  assert.doesNotMatch(text,/room_read|PRIVATE-SYNTHETIC-TAIL/);
+  assert.ok(!JSON.stringify(s).includes('PRIVATE-SYNTHETIC-TAIL'));
+},{answer:(p,i)=>{if(i===3)return '# Report\n\nVerified Apricot 472.';
+  const path=p.input.match(/inputs\/[a-f0-9]{8}-notes\.txt/)[0];return JSON.stringify({room_read:path})+(i===1?'PRIVATE-SYNTHETIC-TAIL':'');}}));

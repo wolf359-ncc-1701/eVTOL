@@ -197,7 +197,21 @@ async function handle(req,res){
   }
   if(!post&&p==='/api/state'){
     touchMember(me.name);
-    return reply(res,{me,release,members:roomMembers(),threads:roomThreads(me),agents:[...[...models,'codex'].map(name=>({name,online:null})),...rows("SELECT name,seen FROM persons WHERE role='worker'").map(x=>({name:x.name,online:Date.now()-x.seen<30000}))],messages:attachmentMessages(roomMessages()),tasks:tasks(),files:roomFiles(me)});
+    const messages=attachmentMessages(roomMessages()),invalidTasks=new Set(),invalidFiles=new Set();
+    for(const m of messages){
+      if(!m.invalidDelivery)continue;
+      if(m.taskId!=null)invalidTasks.add(m.taskId);
+      for(const id of [m.fileId,...(m.fileIds||[])])if(id!=null)invalidFiles.add(id);
+    }
+    if(invalidTasks.size){
+      const artifacts=db.prepare("SELECT json_extract(event,'$.fileId') AS file FROM room_activity WHERE task=? AND json_extract(event,'$.type')='artifact'");
+      for(const task of invalidTasks)for(const {file} of artifacts.all(task))if(file)invalidFiles.add(file);
+    }
+    const taskList=tasks().map(t=>invalidTasks.has(t.id)?{...t,status:'failed',invalidDelivery:true,
+      activity:t.activity?.map(e=>e.type==='session.end'?{...e,label:'历史交付无效',outcome:'error'}:
+        e.type==='artifact'&&invalidFiles.has(e.fileId)?{...e,label:'历史交付文件无效',outcome:'error'}:e)}:t);
+    const files=roomFiles(me).map(f=>invalidFiles.has(f.id)?{...f,invalidDelivery:true}:f);
+    return reply(res,{me,release,members:roomMembers(),threads:roomThreads(me),agents:[...[...models,'codex'].map(name=>({name,online:null})),...rows("SELECT name,seen FROM persons WHERE role='worker'").map(x=>({name:x.name,online:Date.now()-x.seen<30000}))],messages,tasks:taskList,files});
   }
   if(post&&p==='/api/thread-action')return reply(res,applyThreadAction(me,await json(req)));
   if(post&&p==='/api/associate'){const v=await json(req);return reply(res,associate(me,v.agent,v.member));}

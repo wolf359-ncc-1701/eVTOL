@@ -140,7 +140,12 @@ function activityView(t,entries,live){
   const list=node('ol','activity-list');
   for(const e of actionRows(entries)){
     const li=node('li','activity-entry '+e.kind),label=node('span','activity-label',e.label);
-    if(e.outcome&&Object.hasOwn(outcomes,e.outcome)){li.dataset.outcome=e.outcome;label.append(node('small','activity-outcome',outcomes[e.outcome]));}
+    let outcome=e.outcome;
+    if(!live&&outcome==='running'){
+      // Lifecycle start rows mark a timestamp. An unmatched action has no known result.
+      outcome=e.type==='session.start'||e.type==='model.start'?null:'unknown';
+    }
+    if(outcome&&Object.hasOwn(outcomes,outcome)){li.dataset.outcome=outcome;label.append(node('small','activity-outcome',outcomes[outcome]));}
     if(typeof e.path==='string'&&e.path)label.append(node('code','activity-path',e.path));
     li.append(node('span','activity-marker'),label);
     const dt=new Date(e.time);if(e.time&&Number.isFinite(dt.valueOf())){const time=node('time','',timeFmt.format(dt));time.dateTime=dt.toISOString();li.append(time);}
@@ -203,11 +208,12 @@ function render(forceScroll=false){
       if(valid){const stamp=node('time','',timeFmt.format(dt)); stamp.dateTime=dt.toISOString();stamp.title=dt.toLocaleString('zh-CN');meta.append(stamp);}
       row.classList.toggle('agent-message',m.kind==='result'||agents.some(a=>a.name===m.author));row.classList.toggle('continuation',prevAuthor===m.author);prevAuthor=m.author;row.dataset.mid=m.id;row.tabIndex=-1;
       if(m.inherited)meta.append(node('span','msg-tag','分支副本'));
-      if(!m.withdrawn&&modelOutput)meta.append(node('span','msg-tag',statuses[record?.t.status]||(m.kind==='error'?'失败':'已回复')));
+      if(!m.withdrawn&&modelOutput)meta.append(node('span','msg-tag',m.invalidDelivery?'交付无效':statuses[record?.t.status]||(m.kind==='error'?'失败':'已回复')));
       const more=newButton('⋯','msg-more',()=>messageMenu(m));more.title='消息操作';more.setAttribute('aria-label','消息操作 · '+m.author);meta.append(more);
       row.oncontextmenu=e=>{if(window.getSelection()?.toString())return;e.preventDefault();messageMenu(m);};body.append(meta);
       if(m.replyTo!=null){const original=map.get(String(m.replyTo)),q=newButton(original?(original.author+' · '+snippet(original)):'原消息不可用','quote-link',()=>jumpTo(original?.id));q.disabled=!original||!!original.withdrawn;body.append(q);}
-      if(!m.withdrawn&&modelOutput){
+      if(m.invalidDelivery)body.append(node('p','invalid-delivery',m.text));
+      else if(!m.withdrawn&&modelOutput){
         const taskId=m.taskId??record?.t.id,key=taskId==null?responseKey('message',m.id):responseKey('task',taskId);
         body.append(window.roomFormat.response(m.text,m.kind==='result'?m.reasoningSummary:null,key));
       }
@@ -305,7 +311,7 @@ function associate(p,current){
   form.onsubmit=async e=>{e.preventDefault();btn.disabled=true;try{await api('associate',{agent:p.name,member:sel.value||null});await refreshAfterWrite();if(form.isConnected)$('modal').close();}catch(ex){btn.disabled=false;err.textContent=ex.message;}};
 }
 function isModelOutput(m){return m.kind==='result'||(['error','chat'].includes(m.kind)&&(m.taskId!=null||state?.agents.some(a=>a.name===m.author)));}
-function snippet(m){return m.withdrawn?'此消息已撤回':isModelOutput(m)?'智能体回答':String(m.text||'').replace(/\s+/gu,' ').trim().slice(0,100)||'空消息';}
+function snippet(m){return m.withdrawn?'此消息已撤回':m.invalidDelivery?'历史交付无效':isModelOutput(m)?'智能体回答':String(m.text||'').replace(/\s+/gu,' ').trim().slice(0,100)||'空消息';}
 function setReply(id){replyTo=id;persistDraft();paintReply();$('draft').focus();}
 function paintReply(){
   const p=$('reply-preview');p.hidden=replyTo==null;if(p.hidden)return;const m=state?.messages.find(v=>v.thread===selected&&String(v.id)===String(replyTo));
