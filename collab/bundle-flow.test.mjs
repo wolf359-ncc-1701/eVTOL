@@ -12,6 +12,122 @@ import {office} from './office-fixture.mjs';
 import {codexPublicItem} from './codex-runner.mjs';
 import {publicAnswer} from './public-answer.mjs';
 
+const chatChunk=(delta,finish_reason=null)=>({choices:[{index:0,delta,finish_reason}]});
+const sseFrame=data=>'data: '+(typeof data==='string'?data:JSON.stringify(data))+'\n\n';
+const readMarker='Apricot 927';
+const privateRetryText='PRIVATE-SSE-RETRY-MARKER';
+const publicDraft='Only the first paragraph was drafted.';
+
+async function retryRouter(res,p,attempt,outcome){
+  if(attempt===1){
+    const path=p.messages.at(-1).content.match(/inputs\/[a-f0-9]{8}-notes\.txt/)[0];
+    res.writeHead(200,{'content-type':'text/event-stream'});
+    res.end(sseFrame(chatChunk({content:JSON.stringify({room_read:path})},'stop'))+sseFrame('[DONE]'));
+    return;
+  }
+  if(attempt===2&&outcome==='auth'){
+    res.writeHead(401,{'content-type':'application/json'});
+    res.end(JSON.stringify({error:{message:privateRetryText}}));
+    return;
+  }
+  if(attempt===2&&outcome==='network'){
+    res.destroy();
+    return;
+  }
+  if(attempt===2){
+    res.writeHead(200,{'content-type':'text/event-stream'});
+    if(outcome==='format'){
+      res.end(sseFrame('{'+privateRetryText));
+      return;
+    }
+    const content='<think>'+privateRetryText+(outcome==='twice-private'?'':'</think>'+publicDraft);
+    res.write(sseFrame(chatChunk({role:'assistant',reasoning_content:privateRetryText,content})));
+    await delay(40);
+    res.destroy();
+    return;
+  }
+  res.writeHead(200,{'content-type':'application/json'});
+  if(outcome.startsWith('twice')){
+    res.write('{"choices":[{"message":{"reasoning_content":"'+privateRetryText);
+    await delay(40);
+    res.destroy();
+    return;
+  }
+  if(outcome==='retry-format'){
+    res.end('{'+privateRetryText);
+    return;
+  }
+  res.end(JSON.stringify({choices:[{message:{role:'assistant',content:'# Verified notes\n\n'+readMarker},finish_reason:'stop'}]}));
+}
+
+for(const [outcome,label] of [
+  ['recover','retries the same inference as non-stream and delivers a verified Word document'],
+  ['twice-private','fails after a second interruption with only private content'],
+  ['twice-public','marks the safe reply partial after a second interruption without a document or handoff'],
+  ['auth','does not replay an authentication failure'],
+  ['network','does not replay a network failure before response headers'],
+  ['format','does not replay a malformed SSE frame'],
+  ['retry-format','does not publish the first draft after a malformed retry']
+])test('Hydrogen after a workspace read '+label,()=>fixture(async({call,token,calls,base})=>{
+  const upload=await fetch(base+'/api/files?thread=general&name=notes.txt',{
+    method:'POST',headers:{Authorization:'Bearer '+token},body:readMarker
+  });
+  assert.ok(upload.ok);
+  const request=await call('messages',token,{
+    thread:'general',nonce:'interrupted-doc',
+    text:'@hydrogen 读取 notes.txt 并生成 Word 文档'+(outcome==='recover'?'':'\n/then @neon 核对结果')
+  });
+  assert.ok(request.ok);
+  const {job}=await request.json();
+  let state,task;
+  for(let i=0;i<100;i++){
+    state=await (await call('state')).json();
+    task=state.tasks.find(t=>t.id===job);
+    if(['done','failed','partial'].includes(task?.status))break;
+    await delay(90);
+  }
+  const retries=outcome==='recover'||outcome.startsWith('twice')||outcome==='retry-format';
+  assert.equal(calls.length,retries?3:2,JSON.stringify(state.messages));
+  assert.ok(calls.every(c=>c.path==='/v1/chat/completions'));
+  const reads=task.activity.filter(e=>e.type==='file.read'&&e.tool==='workspace.read');
+  assert.equal(reads.length,1);
+  assert.match(reads[0].path,/-notes\.txt$/);
+  assert.ok(task.activity.some(e=>e.type==='tool.end'&&e.callId===reads[0].callId&&e.outcome==='ok'));
+  assert.equal(calls[0].p.stream,true);
+  assert.equal(calls[1].p.stream,true);
+  assert.equal(calls[1].p.max_tokens,16384);
+  assert.match(calls[1].p.messages.at(-1).content,new RegExp(readMarker));
+  if(retries){
+    const {stream,stream_options,...original}=calls[1].p;
+    const {stream:retryStream,stream_options:retryOptions,...retry}=calls[2].p;
+    assert.equal(Boolean(retryStream),false);
+    assert.equal(retryOptions,undefined);
+    assert.deepEqual(retry,original);
+  }
+  assert.ok(!JSON.stringify(state).includes(privateRetryText));
+  const files=state.files.filter(f=>f.name.endsWith('.docx'));
+  const reply=state.messages.find(m=>m.taskId===job);
+  assert.ok(reply);
+  if(outcome==='recover'){
+    assert.equal(task.status,'done');
+    assert.equal(files.length,1);
+    const preview=await call('preview/'+files[0].id);
+    assert.ok(preview.ok);
+    const {kind,text}=await preview.json();
+    assert.equal(kind,'office');
+    assert.match(text,new RegExp(readMarker));
+    assert.doesNotMatch(text,/room_read|PRIVATE-SSE-RETRY-MARKER/);
+    assert.ok(!reply.text.includes(publicDraft));
+    assert.ok(task.activity.some(e=>e.type==='artifact'&&e.fileId===files[0].id&&e.outcome==='ok'));
+  }else{
+    assert.equal(task.status,outcome==='twice-public'?'partial':'failed');
+    assert.equal(reply.text.includes(publicDraft),outcome==='twice-public');
+    assert.equal(files.length,0);
+    assert.equal(state.tasks.length,1);
+    assert.ok(task.activity.some(e=>e.type==='session.end'&&['error','partial'].includes(e.outcome)));
+  }
+},{router:(res,p,attempt)=>retryRouter(res,p,attempt,outcome)}));
+
 test('only displayable Codex items reach chat; partial private markup is withheld',()=>{
   const item=(type,text,phase)=>codexPublicItem({type:'item.completed',item:{type,text,phase}});
   assert.equal(item('reasoning','public summary').kind,'summary');assert.equal(item('raw_reasoning','secret'),null);
@@ -21,18 +137,20 @@ test('only displayable Codex items reach chat; partial private markup is withhel
   assert.equal(publicAnswer('example: `<think>`'),'example: `<think>`');
 });
 
-async function fixture(run,{real=false,answer}={}){
+async function fixture(run,{real=false,answer,router}={}){
   const temp=await mkdtemp(join(tmpdir(),'room-bundle-')),calls=[];
   const mock=http.createServer(async(req,res)=>{
     let body='';for await(const c of req)body+=c;const p=JSON.parse(body);
-    calls.push({path:req.url,p});res.writeHead(200,{'content-type':'application/json'});
+    calls.push({path:req.url,p});
+    if(router){await router(res,p,calls.length);return;}
+    res.writeHead(200,{'content-type':'application/json'});
     res.end(JSON.stringify({id:'resp_fixture',object:'response',status:'completed',model:p.model,output:[
       {type:'reasoning',summary:[{type:'summary_text',text:'公开摘要'}],encrypted_content:'not-for-chat'},
       {type:'message',role:'assistant',content:[{type:'output_text',text:answer?answer(p,calls.length):'文件已读'}]}]}));
   }).listen(0,'127.0.0.1');await once(mock,'listening');
   const probe=http.createServer().listen(0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(r=>probe.close(r));
   const base='http://127.0.0.1:'+port,host=fileURLToPath(new URL('./server.mjs',import.meta.url));
-  const env={...process.env,COLLAB_DATA:temp,PORT:String(port),...(!real?{LOCAL_ROUTER_BASE_URL:'http://127.0.0.1:'+mock.address().port,LOCAL_ROUTER_API_KEY:'fixture-only',LOCAL_ROUTER_WIRE:'responses'}:{LOCAL_ROUTER_BASE_URL:'http://127.0.0.1:8045'})};
+  const env={...process.env,COLLAB_DATA:temp,PORT:String(port),...(!real?{LOCAL_ROUTER_BASE_URL:'http://127.0.0.1:'+mock.address().port,LOCAL_ROUTER_API_KEY:'fixture-only',LOCAL_ROUTER_WIRE:router?'chat':'responses'}:{LOCAL_ROUTER_BASE_URL:'http://127.0.0.1:8045'})};
   const child=spawn(process.execPath,[host],{env,stdio:'ignore',windowsHide:true}),ended=once(child,'exit');
   try{
     let alive=false;for(let i=0;!alive&&i<60;i++){alive=await fetch(base+'/health').then(r=>r.ok,()=>false);if(!alive)await delay(70);}assert.ok(alive);

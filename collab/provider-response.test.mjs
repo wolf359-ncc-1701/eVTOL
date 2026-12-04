@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {requestModel,parseCompletedResponse} from './provider-response.mjs';
+import {requestModel,parseCompletedResponse,ProviderStreamInterruption,isProviderStreamInterruption} from './provider-response.mjs';
 import {work} from './worker.mjs';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import os from 'node:os';
@@ -70,6 +70,71 @@ test('Responses SSE reports only public deltas and uses the authoritative comple
   assert.deepEqual(summaries,['public summary']);
 });
 const cc=(delta,finish_reason=null)=>({choices:[{index:0,delta,finish_reason}]});
+function disconnect(contentType,...objects){
+  const data=new TextEncoder().encode(objects.map(o=>'data: '+JSON.stringify(o)+'\n\n').join(''));
+  let first=true;
+  return new Response(new ReadableStream({pull(c){
+    if(first){first=false;c.enqueue(data);}
+    else c.error(Error('secret transport error'));
+  }}),{headers:{'Content-Type':contentType}});
+}
+const readError=(...objects)=>disconnect('text/event-stream',...objects);
+test('transport read errors keep bounded, sanitized Chat content without a preview listener',async t=>{
+  calls(t,readError(cc({role:'assistant',reasoning_content:'secret trace'}),
+    cc({content:'<think>secret markup</think>'+'界'.repeat(65000)})));
+  await assert.rejects(requestModel(args),e=>{
+    assert.ok(e instanceof ProviderStreamInterruption && isProviderStreamInterruption(e));
+    assert.equal(e.wire,'chat');
+    assert.equal(e.partialText,'界'.repeat(64000));
+    assert.doesNotMatch(JSON.stringify(e),/secret/);
+    return true;
+  });
+});
+test('Responses EOF preserves only framed deltas from the validated final assistant item',async t=>{
+  const item=(output_index,value)=>({type:'response.output_item.added',output_index,item:value});
+  const delta=(output_index,item_id,value,type='response.output_text.delta')=>({type,output_index,item_id,delta:value});
+  calls(t,stream(item(0,{id:'r',type:'reasoning'}),delta(0,'r','secret summary','response.reasoning_summary_text.delta'),
+    item(1,{...msg('','commentary'),id:'c'}),delta(1,'c','secret commentary'),
+    item(2,{...msg('','final_answer'),id:'m'}),delta(2,'wrong','secret mismatch'),delta(2,'m','正文'),
+    item(3,{...msg('','final_answer'),id:'n'}),delta(3,'n','<think>secret other message</think>续文')));
+  await assert.rejects(requestModel({...args,wire:'responses'}),
+    e=>isProviderStreamInterruption(e)&&e.wire==='responses'&&e.partialText==='正文\n续文');
+});
+test('Chat stop remains authoritative if the connection resets before trailing metadata',async t=>{
+  calls(t,readError(cc({content:'已完成'},'stop')));
+  assert.equal(await requestModel(args),'已完成');
+});
+test('Chat DONE without a finish reason is an explicit incomplete generation',async t=>{
+  const sent=calls(t,stream(cc({content:'part'}),'[DONE]'),stream('[DONE]'));
+  for(const partialText of ['part',''])await assert.rejects(requestModel(args),e=>
+    isProviderStreamInterruption(e)&&e.reason==='missing_finish_reason'&&e.wire==='chat'&&e.partialText===partialText);
+  assert.equal(sent.length,2);
+});
+test('only SSE transport errors are classified as interruptions',async t=>{
+  const controller=new AbortController();
+  const sent=calls(t,stream(cc({content:'part'}),'{'),
+    stream(cc({content:'part'}),cc({},'tool_calls')),readError(cc({content:'part'}),cc({},'content_filter')),
+    stream(cc({content:'x'.repeat(1024*1024)})),json({},502),readError(cc({content:'part'})));
+  for(let i=0;i<5;i++)await assert.rejects(requestModel(args),e=>!isProviderStreamInterruption(e));
+  await assert.rejects(requestModel({...args,signal:controller.signal,onPartial:()=>controller.abort()}),
+    e=>e.name==='AbortError'&&!isProviderStreamInterruption(e));
+  assert.equal(sent.length,6);
+});
+test('incomplete tool deltas and explicit response failures are never eligible for a retry',async t=>{
+  const sent=calls(t,readError(cc({tool_calls:[{function:{arguments:'secret'}}]})),
+    readError({type:'response.function_call_arguments.delta',output_index:0,delta:'secret'}),
+    readError({type:'response.failed',response:{status:'failed',error:{message:'secret'}}}));
+  for(const wire of ['chat','auto','auto'])await assert.rejects(requestModel({...args,wire}),e=>{
+    assert.doesNotMatch(e.message,/secret/);
+    return !isProviderStreamInterruption(e);
+  });
+  assert.equal(sent.length,3);
+});
+test('non-stream read failure carries an ordinary error code and no public partial',async t=>{
+  calls(t,disconnect('application/json',chat));
+  await assert.rejects(requestModel(args),e=>
+    e.code==='PROVIDER_BODY_READ_INTERRUPTED'&&!isProviderStreamInterruption(e)&&e.partialText===undefined);
+});
 test('chat SSE combines only visible deltas, including a refusal, and keeps trailing usage',async t=>{
   const sent=calls(t,stream(cc({role:'assistant',reasoning_content:'secret'}),cc({refusal:'Sorry'}),cc({refusal:'.'},'stop'),
     {choices:[],usage:{prompt_tokens:3,completion_tokens:1}},'[DONE]'));const parts=[];let usage;

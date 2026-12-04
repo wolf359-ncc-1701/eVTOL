@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {db,one,rows,run,uid,message,workspace,hash} from './store.mjs';
 import {upload,selectedFiles,bundleContext,addPdfContext} from './attachments.mjs';
-import {requestModel} from './provider-response.mjs';
+import {requestModel,isProviderStreamInterruption} from './provider-response.mjs';
 import {publicAnswer} from './public-answer.mjs';
 import {replyContext,linkReply} from './thread-room.mjs';
 import {runCodex} from './codex-runner.mjs';
@@ -83,7 +83,23 @@ export async function gemini(agent,prompt,signal,settings={}){
   // The installed 8045 proxy accepts Responses but currently ignores text input on that route.
   // Choose its proven wire in advance. Never retry a successful generation on a different wire.
   const here=['http://127.0.0.1:8045','http://localhost:8045'].includes(new URL(base).origin);
-  return requestModel({base,key,prompt,signal,...settings,model:settings.model||'gemini-4-'+agent,wire:settings.wire||process.env.LOCAL_ROUTER_WIRE||(here?'chat':'auto')});
+  const {claimRecovery,documentTask,...opts}=settings;
+  const loopback=['127.0.0.1','[::1]','localhost'].includes(new URL(base).hostname);
+  const maxOutputTokens=loopback&&documentTask?Number(process.env.COLLAB_DOCUMENT_OUTPUT_TOKENS||16384):4096;
+  const args={base,key,prompt,signal,...opts,maxOutputTokens,model:settings.model||'gemini-4-'+agent,wire:settings.wire||process.env.LOCAL_ROUTER_WIRE||(here?'chat':'auto')};
+  try{return await requestModel(args);}catch(first){
+    signal?.throwIfAborted();
+    if(!isProviderStreamInterruption(first)||!args.stream||!loopback||!claimRecovery?.())throw first;
+    // Retry only inference at this boundary. The tool loop, files, and committed
+    // tool results remain intact. Never append two generations or change model.
+    try{return await requestModel({...args,wire:first.wire,stream:false});}
+    catch(second){
+      signal?.throwIfAborted();
+      // No parsing of partial JSON and no reuse after an explicit provider rejection.
+      if((second.code==='PROVIDER_BODY_READ_INTERRUPTED'||isProviderStreamInterruption(second)&&!second.partialText)&&first.partialText)throw first;
+      throw second;
+    }
+  }
 }
 export function finish(t,text,ok=true,summary='',truncated=false,outputsToPublish=[]){
   if(one('SELECT status FROM tasks WHERE id=?',t.id)?.status!=='running')return;
@@ -160,7 +176,7 @@ function outputs(dir){
 }
 async function execute(t){
   const ctl=new AbortController();active.set(t.id,ctl);
-  const timer=setTimeout(()=>ctl.abort(),360000);
+  const timer=setTimeout(()=>ctl.abort(),360000);let recoveryUsed=false;
   try{
     const {profile,options,ctx,scope,formats}=await prepareSession(t,{signal:ctl.signal});
     const signal=ctl.signal,cwd=workspace(t.thread),codex=profile.adapter==='codex',native=profile.permissions.includes('native.execute'),writeOutputs=native&&options.mode!=='plan';
@@ -172,15 +188,31 @@ async function execute(t){
       const snapshot={text:publicAnswer(p.text,true).slice(0,64000),summary:typeof p.summary==='string'?p.summary.slice(0,8000):''};
       if(snapshot.text||snapshot.summary)live.set(t.id,snapshot);};
     const prompt=promptFor(ctx)+(native&&repository(t.thread)?'\n本讨论仓库位于工作目录的 repo 子目录。':'')+(writeOutputs?'\n可交付文件请放在当前项目 outputs 目录的第一层。':'');
+    const claimRecovery=()=>{
+      if(recoveryUsed||signal.aborted||process.env.COLLAB_STREAM_RECOVERY==='0')return false;
+      recoveryUsed=true;
+      emit({type:'status',label:'模型响应中断，已保留读取结果，正在用非流式请求重试本轮'});
+      emit({type:'model.start',label:'正在重新请求 '+t.agent+' 模型',outcome:'running'});
+      return true;
+    };
     const generate=codex?p=>(native?runCodex:codexText)({prompt:p,cwd,signal,options,onUsage,onPartial,onSummary,onEvent:e=>emit(e.entry||{type:e.type==='commentary'?'commentary':'status',label:e.message})}):
-      p=>gemini(t.agent,p,signal,{model,onUsage,onSummary,onPartial,onTruncated:()=>{truncated=true;},stream:true,images:ctx.images,documents:ctx.documents});
+      p=>gemini(t.agent,p,signal,{model,onUsage,onSummary,onPartial,onTruncated:()=>{truncated=true;},stream:true,claimRecovery,documentTask:formats.length>0,images:ctx.images,documents:ctx.documents});
     const answer=await runSession({profile,prompt,scope,signal,formats,emit,generate,nativeApproved:native,maxBytes:codex?62*1024:Infinity});
     signal.throwIfAborted();
     const deliver=[];
     if(before)for(const [name,digest] of outputs(cwd))if(before.get(name)!==digest)
       deliver.push(()=>{const bytes=outputBytes(path.join(cwd,'outputs'),name);if(!bytes||hash(bytes)!==digest)throw Error('产出文件已改变，未交付。');return {name,bytes};});
     finish(t,answer,true,summary,truncated,deliver);
-  }catch(e){finish(t,ctl.signal.aborted?'任务已超时或取消':String(e.message).slice(0,600),false);}
+  }catch(e){
+    const draft=!ctl.signal.aborted&&isProviderStreamInterruption(e)?publicAnswer(e.partialText,true).trim():'';
+    if(draft&&!isControlOutput(draft)&&!/^\s*(?:[\[{]|\x60\x60\x60(?:json\b|\s*[{[]))/i.test(draft)){
+      finish(t,'【回复未完成】模型响应传输中断。以下仅为已收到的正文片段，未生成交付文件。\n\n'+draft,true,'',true);
+    }else {
+      const lost=isProviderStreamInterruption(e)||e.code==='PROVIDER_BODY_READ_INTERRUPTED';
+      const reason=recoveryUsed&&lost?'模型响应中断，本任务已用过一次自动重试，未取得可交付正文。可降低思考程度或按章节分别请求。':String(e.message).slice(0,600);
+      finish(t,ctl.signal.aborted?'任务已超时或取消':reason,false);
+    }
+  }
   finally{clearTimeout(timer);active.delete(t.id);live.delete(t.id);}
 }
 export function claim(agent){
