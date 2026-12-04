@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
+import {office} from './office-fixture.mjs';
+import {codexPublicItem} from './codex-runner.mjs';
+import {publicAnswer} from './public-answer.mjs';
+
+test('only displayable Codex items reach chat; partial private markup is withheld',()=>{
+  const item=(type,text,phase)=>codexPublicItem({type:'item.completed',item:{type,text,phase}});
+  assert.equal(item('reasoning','public summary').kind,'summary');assert.equal(item('raw_reasoning','secret'),null);
+  assert.equal(item('agent_message','intermediate','commentary'),null);assert.equal(item('agent_message','ok','final_answer').text,'ok');
+  for(const s of ['<th','<think>secret','<think>secret</thi'])assert.equal(publicAnswer(s,true),'');
+  assert.equal(publicAnswer('<think>İ</think>**final**'),'**final**');
+  assert.equal(publicAnswer('example: `<think>`'),'example: `<think>`');
+});
+
+async function fixture(run,{real=false,answer}={}){
+  const temp=await mkdtemp(join(tmpdir(),'room-bundle-')),calls=[];
+  const mock=http.createServer(async(req,res)=>{
+    let body='';for await(const c of req)body+=c;const p=JSON.parse(body);
+    calls.push({path:req.url,p});res.writeHead(200,{'content-type':'application/json'});
+    res.end(JSON.stringify({id:'resp_fixture',object:'response',status:'completed',model:p.model,output:[
+      {type:'reasoning',summary:[{type:'summary_text',text:'公开摘要'}],encrypted_content:'not-for-chat'},
+      {type:'message',role:'assistant',content:[{type:'output_text',text:answer?answer(p,calls.length):'文件已读'}]}]}));
+  }).listen(0,'127.0.0.1');await once(mock,'listening');
+  const probe=http.createServer().listen(0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(r=>probe.close(r));
+  const base='http://127.0.0.1:'+port,host=fileURLToPath(new URL('./server.mjs',import.meta.url));
+  const env={...process.env,COLLAB_DATA:temp,PORT:String(port),...(!real?{LOCAL_ROUTER_BASE_URL:'http://127.0.0.1:'+mock.address().port,LOCAL_ROUTER_API_KEY:'fixture-only',LOCAL_ROUTER_WIRE:'responses'}:{LOCAL_ROUTER_BASE_URL:'http://127.0.0.1:8045'})};
+  const child=spawn(process.execPath,[host],{env,stdio:'ignore',windowsHide:true}),ended=once(child,'exit');
+  try{
+    let alive=false;for(let i=0;!alive&&i<60;i++){alive=await fetch(base+'/health').then(r=>r.ok,()=>false);if(!alive)await delay(70);}assert.ok(alive);
+    const token=(await readFile(join(temp,'owner.key'),'utf8')).trim();
+    const call=(route,t=token,body)=>fetch(base+'/api/'+route,{headers:{Authorization:'Bearer '+t,...(body&&! (body instanceof FormData)?{'Content-Type':'application/json'}:{})},method:body?'POST':'GET',body:body instanceof FormData?body:body?JSON.stringify(body):undefined});
+    const compose=(text,nonce,options,files=[['示例.docx',office('docx')],['mark.txt','moss-1736']])=>{
+      const form=new FormData();form.set('payload',JSON.stringify({thread:'general',text,nonce,options}));
+      for(const [name,bytes] of files)form.append('files',new Blob([bytes]),name);return call('compose',token,form);
+    };
+    await run({call,compose,token,calls,base,temp});
+  }finally{if(child.exitCode===null&&child.signalCode===null)child.kill();await ended;mock.closeAllConnections();await new Promise(r=>mock.close(r));await rm(temp,{recursive:true,force:true,maxRetries:4});}
+}
+test('one multipart composes request, plugin selection and original files, with independent file deletion and worker results',()=>fixture(async({call,compose,token})=>{
+  const worker=(await (await call('invite',token,{name:'fixture-model',role:'worker'})).json()).token;
+  await call('worker/claim',worker,{capabilities:{models:[{id:'demo',efforts:['high']}],plugins:[{id:'reader',label:'Reader'}]}});
+  const opts={model:'demo',effort:'high',plugins:['reader']};
+  assert.equal((await compose('@fixture-model read','bad',{...opts,plugins:['not-installed']})).status,400);
+  const r=await compose('@fixture-model read','bundle',opts);assert.equal(r.status,200);const {id,job}=await r.json();assert.ok(job);
+  assert.equal((await (await compose('@fixture-model read','bundle',opts)).json()).id,id);
+  const state=async()=>(await (await call('state')).json());let s=await state();
+  assert.equal(s.files.length,2);assert.equal(s.messages.length,1);assert.deepEqual(s.messages[0].plugins,['reader']);assert.equal(s.messages[0].fileIds.length,2);
+  const t=(await (await call('worker/claim',worker,{capabilities:{models:[{id:'demo',efforts:['high']}],plugins:[{id:'reader'}]}})).json()).task;
+  assert.equal(t.id,job);assert.deepEqual(t.options.plugins,['reader']);assert.ok(t.files.every(f=>f.selected));
+  assert.match(t.attachmentContext,/Word & text/);assert.match(t.attachmentContext,/moss-1736/);
+  const orig=await call('worker/files/'+job+'/'+t.files[0].id,worker);assert.deepEqual(Buffer.from(await orig.arrayBuffer()),office('docx'));
+  const json={status:'completed',object:'response',output:[{type:'reasoning',summary:[{type:'summary_text',text:'可公开摘要'}],encrypted_content:'secret-marker'},{type:'message',role:'assistant',content:[{type:'output_text',text:'结果'}]}]};
+  assert.equal((await call('worker/finish',worker,{id:job,response:json})).status,200);
+  s=await state();assert.equal(s.messages[1].reasoningSummary,'可公开摘要');assert.equal(s.messages[1].replyTo,id);assert.ok(!JSON.stringify(s).includes('secret-marker'));
+  assert.equal((await call('files/delete',token,{id:t.files[0].id})).status,200);
+  s=await state();assert.equal(s.messages[0].fileIds.length,1);assert.equal(s.messages[0].text,'@fixture-model read');
+  assert.equal((await call('withdraw',token,{id})).status,200);assert.equal((await state()).files.length,0);
+}));
+test('local model receives a DOCX excerpt and secondary attachment in its Responses request',()=>fixture(async({call,compose,calls})=>{
+  assert.equal((await compose('@hydrogen read','local')).status,200);
+  let s;for(let i=0;i<60;i++){s=await (await call('state')).json();if(s.messages.length===2)break;await delay(100);}
+  assert.equal(s.tasks[0].status,'done');assert.equal(calls.length,1);assert.equal(calls[0].path,'/v1/responses');
+  assert.match(calls[0].p.input,/Word & text/);assert.match(calls[0].p.input,/moss-1736/);assert.equal(s.messages[1].reasoningSummary,'公开摘要');
+}));
+test('live hydrogen sees the synthetic Word document in an isolated room',{skip:process.env.ROOM_LIVE_SMOKE!=='1',timeout:135000},()=>fixture(async({call,compose})=>{
+  const r=await compose('@hydrogen 只抄写所附 Word 文档正文中的三个英文单词或符号。','real-doc',undefined,[['sample.docx',office('docx')]]);
+  assert.equal(r.status,200);
+  let s;for(let i=0;i<235;i++){s=await (await call('state')).json();if(s.messages.length===2)break;await delay(500);}
+  assert.equal(s.tasks[0].status,'done',s.messages[1]?.text);assert.match(s.messages[1].text,/Word\s*&\s*text/i);
+},{real:true}));
+
+// A well-formed text-layer PDF with a marker absent from the request and filename.
+function markerPDF(){
+  const stream='BT /F1 14 Tf 55 730 Td (BRONZE-7394) Tj ET\n';
+  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream'];
+  let s='%PDF-1.4\n';const offsets=[0];for(const [i,o] of objects.entries()){offsets.push(s.length);s+=(i+1)+' 0 obj\n'+o+'\nendobj\n';}
+  const at=s.length;s+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('');
+  return Buffer.from(s+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+at+'\n%%EOF\n');
+}
+for(const real of [false,true])test((real?'live Hydrogen':'mock model')+' reads the marker from selected PDF bytes',{skip:real&&process.env.ROOM_LIVE_PDF!=='1',timeout:135000},()=>fixture(async({call,compose,calls})=>{
+  const r=await compose('@hydrogen 请只输出所附 PDF 正文中的唯一编号。','pdf-flow',undefined,[['fixture.pdf',markerPDF()]]);assert.equal(r.status,200);
+  let s;for(let i=0;i<(real?235:80);i++){s=await (await call('state')).json();if(s.messages.length===2)break;await delay(real?500:100);}
+  assert.equal(s.tasks[0].status,'done',s.messages[1]?.text);assert.ok(s.tasks[0].pdfChars>0);
+  if(real)assert.match(s.messages[1].text,/BRONZE-7394/i);else assert.match(calls[0].p.input,/BRONZE-7394/);
+},{real}));
+test('a task explicitly requiring an unconnected repository explains how to connect before model inference',()=>fixture(async({call,token,calls})=>{
+  const r=await call('messages',token,{thread:'general',text:'@hydrogen 根据远端仓库，优化重写申报书立项依据',nonce:'missing-repo'});
+  assert.equal(r.status,200);let s;
+  for(let i=0;i<80;i++){s=await (await call('state')).json();if(s.messages.length===2)break;await delay(100);}
+  assert.equal(s.tasks[0].status,'failed');assert.match(s.messages[1].text,/仓库/);assert.match(s.messages[1].text,/连接|关联/);assert.equal(calls.length,0);
+}));
+test('ordinary member gets document delivery and actual activity SSE, plus a second model round reading a room file',()=>fixture(async({call,token,calls,base})=>{
+  const member=(await (await call('invite',token,{name:'小丰',role:'member'})).json()).token;
+  const f=await fetch(base+'/api/files?thread=general&name=report.txt',{method:'POST',headers:{Authorization:'Bearer '+member},body:'orchard-915'});
+  assert.ok(f.ok);const stream=await call('activity?thread=general',member),reader=stream.body.getReader();
+  try{
+    const r=await call('messages',member,{text:'@neon 根据已有资料生成 Word 文档',thread:'general',nonce:'member-doc'});
+    const task=await r.json();assert.ok(task.job);
+    let s;for(let i=0;i<90;i++){s=await (await call('state',member)).json();if(['done','failed'].includes(s.tasks[0].status))break;await delay(100);}
+    const out=s.files.find(f=>f.name.endsWith('.docx'));assert.ok(out);assert.equal(s.tasks[0].owner,'小丰');assert.equal(s.tasks[0].status,'done');assert.equal(calls.length,2);
+    const preview=await (await call('preview/'+out.id,member)).json();assert.match(preview.text,/orchard-915/);
+    const events=s.tasks[0].activity,read=events.find(e=>e.type==='file.read'&&e.tool==='workspace.read'&&e.path?.endsWith('-report.txt'));
+    assert.ok(read?.callId);assert.ok(events.some(e=>e.type==='tool.end'&&e.callId===read.callId&&e.outcome==='ok'));
+    assert.ok(events.some(e=>e.type==='artifact'&&e.tool==='artifact.create'&&e.fileId===out.id&&e.outcome==='ok'));
+    const decoder=new TextDecoder();let received='';const ac=AbortSignal.timeout(3000);
+    while(!received.includes('event: activity')){ac.throwIfAborted();const {value,done}=await reader.read();if(done)break;received+=decoder.decode(value);}
+    assert.match(received,/event: activity/);
+  }finally{await reader.cancel();}
+},{answer:(p,i)=>i===1?JSON.stringify({room_read:p.input.match(/inputs\/[a-f0-9]{8}-report\.txt/)[0]}):'# 参考报告\n\n文件记录为 orchard-915。'}));
+test('worker workspace tools stop at its live job and cannot read another discussion',()=>fixture(async({call,token,base})=>{
+  const other=(await (await call('threads',token,{title:'other'})).json()).id;
+  const w=(await (await call('invite',token,{role:'worker',name:'scope-bot'})).json()).token;
+  await fetch(base+'/api/files?thread='+other+'&name=other.txt',{method:'POST',headers:{Authorization:'Bearer '+token},body:'not-in-this-room'});
+  await fetch(base+'/api/files?thread=general&name=local.txt',{method:'POST',headers:{Authorization:'Bearer '+token},body:'this-room-only'});
+  const id=(await (await call('messages',token,{thread:'general',text:'@scope-bot read local',nonce:'scope'})).json()).job;
+  const t=(await (await call('worker/claim',w,{roomReader:1,capabilities:{}})).json()).task;
+  assert.ok(t.workspaceContext.includes('local.txt')&&!t.workspaceContext.includes('other.txt'));
+  const lookup=(key)=>call('worker/workspace',w,{id,key,op:'read'});
+  assert.equal((await lookup('../'+other+'/inputs/other.txt')).status,404);
+  const name=t.workspaceContext.match(/inputs\/[a-f0-9]{8}-local\.txt/)[0];
+  assert.match((await (await lookup(name)).json()).text,/this-room-only/);
+  await call('cancel',token,{id});assert.equal((await lookup(name)).status,403);
+}));

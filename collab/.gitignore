@@ -1,0 +1,11 @@
+data/
+.env
+*.log
+__pycache__/
+*.pyc
+*.sqlite*
+*.key
+*.pem
+.env.*
+node_modules/
+coverage/

@@ -1,0 +1,220 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {requestModel,parseCompletedResponse} from './provider-response.mjs';
+import {work} from './worker.mjs';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {inflateRawSync} from 'node:zlib';
+
+const args={model:'test-model',prompt:'request',base:'https://mock.invalid/prefix/v1/'};
+const msg=(text,phase)=>({type:'message',status:'completed',role:'assistant',phase,content:[{type:'output_text',text}]});
+const response={status:'completed',model:args.model,usage:{input_tokens:20,output_tokens:8,input_tokens_details:{cached_tokens:4}},output:[
+  msg('secret-commentary','commentary'),{...msg('secret-user'),role:'user'},
+  {type:'reasoning',encrypted_content:'secret-cipher',content:[{type:'reasoning_text',text:'secret-trace'}],summary:[
+    {type:'summary_text',text:'public summary'},{type:'reasoning_text',text:'secret-content'}]},
+  {type:'function_call',arguments:'secret-call'},msg('answer','final_answer')]};
+const chat={choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content:'old answer',reasoning_content:'secret-chat'}}]};
+const json=(value,status=200)=>Response.json(value,{status});
+const calls=(t,...responses)=>{
+  const sent=[];t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    sent.push({url,opts,body:JSON.parse(opts.body)});if(!responses.length) throw Error('unexpected retry');
+    return responses.shift();
+  });return sent;
+};
+const stream=(...objects)=>new Response(objects.map(o=>'data: '+(typeof o==='string'?o:JSON.stringify(o))+'\r\n\r\n').join(''),{headers:{'Content-Type':'text/event-stream; charset=utf-8'}});
+test('Responses sends a single user request and exposes only assistant final content and public summary',async t=>{
+  const sent=calls(t,json(response));let summary,usage;
+  assert.equal(await requestModel({...args,wire:'responses',key:'local-key',instructions:'only plan',onUsage:v=>usage=v,onSummary:v=>summary=v}),'answer');
+  assert.equal(summary,'public summary');
+  assert.deepEqual(usage,{model:'test-model',inputTokens:20,outputTokens:8,contextTokens:20,cachedTokens:4});
+  assert.equal(sent[0].url,'https://mock.invalid/prefix/v1/responses');assert.equal(sent[0].opts.redirect,'error');
+  assert.deepEqual(sent[0].body,{model:'test-model',input:'request',instructions:'only plan',max_output_tokens:4096,store:false,reasoning:{summary:'auto'}});
+});
+test('a completed refusal is visible and incomplete or internal-only output cannot finish a task',()=>{
+  const refusal={...msg(''),content:[{type:'refusal',refusal:'Cannot help.'}]};
+  assert.equal(parseCompletedResponse({...response,output:[refusal]}).text,'Cannot help.');
+  for(const value of [{...response,status:'incomplete'}, {...response,error:{message:'secret-error'}},
+    {...response,output:[msg('hidden','commentary')]},{...response,output:[{...msg('unfinished'),status:'incomplete'}]}])
+    assert.throws(()=>parseCompletedResponse(value),e=>!e.message.includes('secret'));
+});
+test('legacy chat is the default and never leaks private reasoning',async t=>{
+  const sent=calls(t,json(chat));let summary;assert.equal(await requestModel({...args,onSummary:v=>summary=v}),'old answer');
+  assert.equal(summary,undefined);assert.equal(sent[0].url,'https://mock.invalid/prefix/v1/chat/completions');
+  assert.deepEqual(sent[0].body.messages,[{role:'user',content:'request'}]);assert.equal(sent[0].opts.headers.Authorization,undefined);
+});
+test('auto only retries explicit endpoint incompatibility and uses same origin and payload',async t=>{
+  const sent=calls(t,json({error:{code:'unsupported_endpoint',message:'unavailable'}},404),json(chat));
+  assert.equal(await requestModel({...args,wire:'auto'}),'old answer');
+  assert.deepEqual(sent.map(x=>x.url),['https://mock.invalid/prefix/v1/responses','https://mock.invalid/prefix/v1/chat/completions']);
+});
+for (const [label,r] of [
+  ['model missing',()=>json({error:{code:'model_not_found',message:'secret'}},404)],
+  ['ambiguous 404',()=>json({},404)],['auth',()=>json({},401)],['throttle',()=>json({},429)],['server failure',()=>json({},502)],
+  ['incomplete',()=>json({...response,status:'incomplete'})],['bad JSON',()=>new Response('secret-malformed')],
+  ['oversized',()=>new Response('secret'.repeat(190000))],['missing stream terminal',()=>stream({type:'response.output_text.done',text:'partial'},'[DONE]')]]) {
+  test('auto does not retry or reveal provider body on '+label,async t=>{
+    const sent=calls(t,r(),json(chat));await assert.rejects(requestModel({...args,wire:'auto'}),e=>!e.message.includes('secret'));
+    assert.equal(sent.length,1);
+  });
+}
+test('Responses SSE reports only public deltas and uses the authoritative completed snapshot once',async t=>{
+  const added=(output_index,item)=>({type:'response.output_item.added',output_index,item});
+  const delta=(type,output_index,delta)=>({type,output_index,content_index:0,summary_index:0,delta});
+  calls(t,stream(added(0,{type:'reasoning',id:'r'}),delta('response.reasoning_text.delta',0,'secret'),
+    delta('response.reasoning_summary_text.delta',0,'public'),added(1,msg('','commentary')),delta('response.output_text.delta',1,'secret'),
+    added(2,msg('','final_answer')),delta('response.output_text.delta',2,'part'),{type:'response.completed',response},'[DONE]'));
+  const partial=[],summaries=[];assert.equal(await requestModel({...args,wire:'responses',stream:true,onPartial:v=>partial.push(v),onSummary:v=>summaries.push(v)}),'answer');
+  assert.ok(partial.some(v=>v.summary==='public'));assert.ok(partial.some(v=>v.text==='part'));assert.doesNotMatch(JSON.stringify(partial),/secret/);
+  assert.deepEqual(summaries,['public summary']);
+});
+const cc=(delta,finish_reason=null)=>({choices:[{index:0,delta,finish_reason}]});
+test('chat SSE combines only visible deltas, including a refusal, and keeps trailing usage',async t=>{
+  const sent=calls(t,stream(cc({role:'assistant',reasoning_content:'secret'}),cc({refusal:'Sorry'}),cc({refusal:'.'},'stop'),
+    {choices:[],usage:{prompt_tokens:3,completion_tokens:1}},'[DONE]'));const parts=[];let usage;
+  assert.equal(await requestModel({...args,stream:true,onPartial:v=>parts.push(v),onUsage:v=>usage=v}),'Sorry.');
+  assert.equal(sent[0].body.stream,true);assert.doesNotMatch(JSON.stringify(parts),/secret/);assert.equal(usage.inputTokens,3);
+});
+for(const [label,events] of [['no finish',[cc({content:'partial'}),'[DONE]']],['tool result',[cc({role:'tool',content:'secret'},'stop'),'[DONE]']]]){
+  test('chat SSE cannot finish on '+label,async t=>{calls(t,stream(...events));await assert.rejects(requestModel(args));});
+}
+const clippedText='<think>secret reasoning</think>可公开的半段文字';
+const incomplete={...response,status:'incomplete',incomplete_details:{reason:'max_output_tokens'},
+  output:[{...msg(clippedText,'final_answer'),status:'incomplete'}]};
+const chatReply=(reason,text)=>({choices:[{index:0,finish_reason:reason,message:{role:'assistant',content:text}}]});
+for(const [name,wire,body] of [
+  ['chat JSON','chat',()=>json(chatReply('length',clippedText))],
+  ['chat SSE','chat',()=>stream(cc({content:clippedText},'length'),'[DONE]')],
+  ['Responses JSON','auto',()=>json(incomplete)],
+  ['Responses SSE','auto',()=>stream({type:'response.incomplete',response:incomplete})]
+])test(name+' returns the public partial answer with a visible output limit notice',async t=>{
+  const sent=calls(t,body());const previews=[];let notices=0;
+  const result=await requestModel({...args,wire,onPartial:p=>previews.push(p),onTruncated:()=>notices++});
+  assert.match(result,/输出上限/);assert.match(result,/可公开的半段文字/);
+  assert.doesNotMatch(JSON.stringify({result,previews}),/secret/);assert.equal(sent.length,1);assert.equal(notices,1);
+});
+test('chat SSE accepts a fully framed stop followed by clean EOF and retains usage',async t=>{
+  calls(t,stream(cc({content:'答复'},'stop'),{choices:[],usage:{prompt_tokens:8,completion_tokens:2}}));let usage,notices=0;
+  assert.equal(await requestModel({...args,onUsage:u=>usage=u,onTruncated:()=>notices++}),'答复');assert.equal(usage.outputTokens,2);assert.equal(notices,0);
+});
+test('a filtered terminal chunk never publishes its text',async t=>{
+  calls(t,stream(cc({content:'secret'},'content_filter'),'[DONE]'));const previews=[];
+  await assert.rejects(requestModel({...args,onPartial:p=>previews.push(p)}),/过滤/);assert.deepEqual(previews,[]);
+});
+test('only a completed snapshot is accepted by the external worker finish contract',()=>{
+  assert.throws(()=>parseCompletedResponse(incomplete));
+});
+test('a response marked truncated retains every public character of a long reply',async t=>{
+  const text='第壹节。'.repeat(12000);calls(t,stream(cc({content:text}),cc({},'length'),'[DONE]'));
+  const result=await requestModel(args);assert.ok(result.endsWith(text));assert.match(result.slice(0,64),/截断/);
+});
+for(const [name,wire,body,expected] of [
+  ['chat filtered','chat',()=>json(chatReply('content_filter','secret')),/过滤/],
+  ['chat tool call','chat',()=>stream(cc({tool_calls:[]},'tool_calls'),'[DONE]'),/工具/],
+  ['Responses filtered','auto',()=>json({...incomplete,incomplete_details:{reason:'content_filter'}}),/过滤/],
+  ['tool only','auto',()=>json({...response,output:[{type:'function_call',arguments:'secret'}]}),/工具/],
+  ['empty public answer at limit','chat',()=>json(chatReply('length','<think>secret</think>')),/输出上限.*正文/],
+  ['empty completed answer','chat',()=>json(chatReply('stop','   ')),/正文/],
+  ['bad JSON','auto',()=>new Response('secret'),/格式/],
+  ['bad chat envelope','chat',()=>json(null),/格式/],
+  ['missing finish dispatch','chat',()=>stream(cc({content:'secret'})),/中断/],
+  ['missing Responses terminal','auto',()=>stream({type:'response.created'}),/中断/],
+  ['incomplete frame after stop','chat',()=>new Response('data: '+JSON.stringify(cc({content:'secret'},'stop'))+'\n\ndata: {',{headers:{'Content-Type':'text/event-stream'}}),/中断/],
+  ['body read error','chat',()=>new Response(new ReadableStream({start(c){c.error(Error('secret'));}}),{headers:{'Content-Type':'text/event-stream'}}),/中断/],
+  ['terminal status mismatch','auto',()=>stream({type:'response.completed',response:incomplete}),/格式/],
+  ['inverse status mismatch','auto',()=>stream({type:'response.incomplete',response}),/格式/]
+])test(name+' reports a safe reason without a second request',async t=>{
+  const sent=calls(t,body());let notices=0;await assert.rejects(requestModel({...args,wire,onTruncated:()=>notices++}),e=>{
+    assert.match(e.message,expected);assert.doesNotMatch(e.message,/secret/);return true;
+  });assert.equal(sent.length,1);assert.equal(notices,0);
+});
+const png=Buffer.from([137,80,78,71,13,10,26,10,0,0]);
+const pdf=Buffer.from('%PDF-1.7\n% test document\n%%EOF');
+const document={name:'目录/资料.pdf',mime:'application/pdf',data:pdf.toString('base64')};
+for(const wire of ['responses','chat'])test(wire+' sends a selected PDF with its base name and native file type',async t=>{
+  const sent=calls(t,json(wire==='responses'?response:chat));
+  await requestModel({...args,wire,documents:[document],images:[{mime:'image/png',data:png.toString('base64')}]});
+  const content=(wire==='responses'?sent[0].body.input:sent[0].body.messages)[0].content;
+  const file={filename:'资料.pdf',file_data:'data:application/pdf;base64,'+document.data};
+  assert.equal(content[0].text,'request');assert.deepEqual(content[2],wire==='responses'?{type:'input_file',...file}:{type:'file',file});
+});
+test('raw PDF selection is bounded by count and aggregate decoded bytes and rejects mislabeled binary',async t=>{
+  const sent=calls(t,json(chat));const large=Buffer.alloc(3*1024*1024+1);large.write('%PDF-1.7');
+  for(const documents of [[{...document,mime:'text/plain'}],[{...document,data:png.toString('base64')}],Array(3).fill(document),
+    Array(2).fill({...document,data:large.toString('base64')})])await assert.rejects(requestModel({...args,documents}));
+  assert.equal(sent.length,0);
+});
+for(const enabled of [false,true])test('worker reads selected PDF bytes only with local PDF opt-in '+enabled,async t=>{
+  const files=[],jobs=[];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const p=new URL(url).pathname;
+    if(p.endsWith('/models'))return json({data:[]});
+    if(p.endsWith('/claim'))return json({task:{id:'task',instruction:'审阅',attachmentContext:'已选正文',files:[
+      {id:'private',name:'private.pdf',size:pdf.length},{id:'selected',name:'资料.pdf',size:pdf.length,selected:true}]}});
+    if(p.endsWith('/pulse'))return json({status:'running'});
+    if(p.includes('/files/')){files.push(p);return new Response(pdf);}
+    if(p.endsWith('/completions')){jobs.push(JSON.parse(opts.body));return json(chat);}
+    if(p.endsWith('/finish'))return json({ok:true});
+    throw Error('unexpected route');
+  });
+  await work({room:'https://room.invalid',token:'token',modelPDF:enabled,model:'test-model',base:'https://provider.invalid',
+    once:true,signal:new AbortController().signal,log:()=>{}});
+  assert.deepEqual(files,enabled?['/api/worker/files/task/selected']:[]);
+  const content=jobs[0].messages[0].content;
+  if(enabled)assert.equal(content[1].file.filename,'资料.pdf');else{assert.equal(typeof content,'string');assert.match(content,/已选正文/);}
+});
+for(const wire of ['responses','chat'])test(wire+' sends selected image as model input',async t=>{
+  const sent=calls(t,json(wire==='responses'?response:chat));
+  await requestModel({...args,wire,images:[{mime:'image/png',data:png.toString('base64')}]});
+  const c=(wire==='responses'?sent[0].body.input:sent[0].body.messages)[0].content;
+  assert.equal(c[0].text,'request');
+  assert.equal(wire==='responses'?c[1].image_url:c[1].image_url.url,'data:image/png;base64,iVBORw0KGgoAAA==');
+});
+test('malformed or oversize image inputs fail before any network call',async t=>{
+  const sent=calls(t,json(chat));
+  for(const images of [[{mime:'image/jpeg',data:png.toString('base64')}],[{mime:'image/png',data:'https://mock.invalid'}],
+    [{mime:'image/png',data:'a'.repeat(9*1024*1024)}],Array(4).fill({mime:'image/png',data:png.toString('base64')})])
+    await assert.rejects(requestModel({...args,images}));
+  assert.equal(sent.length,0);
+});
+test('worker keeps room and provider credentials separate and bounds the complete result envelope',async t=>{
+  let finish,request; const readFiles=[];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const u=new URL(url);assert.equal(opts.redirect,'error');
+    if(u.hostname==='provider.invalid'){
+      assert.equal(opts.headers.Authorization,'Bearer provider-key');
+      if(u.pathname==='/v1/models')return json({data:[]});
+      assert.equal(u.pathname,'/v1/responses');request=JSON.parse(opts.body);
+      return json({...response,output:[{type:'reasoning',summary:[{type:'summary_text',text:'界'.repeat(16000)}]},msg('\u0000'.repeat(50000)+'正文')]});
+    }
+    assert.equal(u.hostname,'room.invalid');assert.equal(opts.headers.Authorization,'Bearer room-key');
+    if(u.pathname.endsWith('/claim'))return json({task:{id:'task',options:{mode:'plan'},instruction:'任务',attachmentContext:'选定的文档摘录',files:[
+      {id:'unselected',name:'unrelated.txt',size:1},{id:'image',name:'selected.png',size:png.length,selected:true}]}});
+    if(u.pathname.endsWith('/pulse'))return json({status:'running'});
+    if(u.pathname.includes('/files/')){readFiles.push(u.pathname);return new Response(png);}
+    if(u.pathname.endsWith('/finish')){assert.ok(Buffer.byteLength(opts.body)<=98000);finish=JSON.parse(opts.body);return json({ok:true});}
+    throw Error('unexpected route');
+  });
+  await work({room:'https://room.invalid',token:'room-key',wire:'responses',modelImages:true,model:'test-model',
+    base:'https://provider.invalid',key:'provider-key',once:true,signal:new AbortController().signal,log:()=>{}});
+  assert.deepEqual(readFiles,['/api/worker/files/task/image']);assert.match(request.input[0].content[0].text,/选定的文档摘录/);
+  assert.match(request.instructions,/plan/i);assert.equal(request.input[0].content[1].type,'input_image');
+  assert.equal(finish.ok,true);assert.ok(finish.text.length);assert.equal(finish.reasoningSummary,'界'.repeat(8000));
+});
+test('extracted worker ZIP starts with all its local modules and contains no user files',async()=>{
+  const dir=await mkdtemp(path.join(os.tmpdir(),'worker-kit-test-'));
+  try{
+    const {workerKit}=await import('./worker-kit.mjs');
+    const zip=workerKit(),names=[];let offset=0;
+    while(zip.readUInt32LE(offset)===0x04034b50){
+      const n=zip.readUInt16LE(offset+26),start=offset+30+n+zip.readUInt16LE(offset+28),end=start+zip.readUInt32LE(offset+18);
+      const name=zip.toString('utf8',offset+30,offset+30+n);
+      assert.equal(path.basename(name),name);names.push(name);await writeFile(path.join(dir,name),inflateRawSync(zip.subarray(start,end)));offset=end;
+    }
+    assert.deepEqual(names.sort(),['agent-runtime.mjs','capabilities.mjs','codex-runner.mjs','codex-text.mjs','provider-response.mjs','public-answer.mjs','room-reader.mjs','worker.mjs','远程执行器.md']);
+    assert.equal(typeof (await import(pathToFileURL(path.join(dir,'worker.mjs')))).work,'function');
+  }finally{
+    await rm(dir,{recursive:true,force:true,maxRetries:3});
+  }
+});

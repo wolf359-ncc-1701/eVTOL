@@ -1,0 +1,229 @@
+// Keep provider payloads and errors out of room logs. Only the explicit public fields below may cross this boundary.
+import {publicAnswer} from './public-answer.mjs';
+const maxBytes=1024*1024, maxSummary=8000, maxPreview=64000;
+const string=v=>typeof v==='string'?v:'';
+const count=v=>Number.isSafeInteger(v)&&v>=0;
+const list=v=>Array.isArray(v)?v:[];
+const invalid=()=>Error('模型返回的响应格式无效。');
+const interrupted=()=>Error('模型响应传输中断，未收到完整的结束信息。');
+const filtered=()=>Error('模型因内容过滤停止输出。');
+const toolCall=()=>Error('模型请求调用工具，此接口无法执行该调用。');
+const tooLarge=()=>Error('模型响应超过大小限制。');
+const finalMessage=m=>m?.type==='message'&&m.role==='assistant'&&(m.phase==null||m.phase==='final_answer');
+const safeJSON=s=>{try{return JSON.parse(s);}catch{throw invalid();}};
+function finalText(raw,truncated=false){
+  const text=publicAnswer(raw);
+  if(!text.trim())throw Error(truncated?'模型已达到输出上限，未返回可显示的正文。':'模型未返回可显示的正文。');
+  return truncated?'【回复已截断】模型已达到输出上限，以下是已生成的部分。\n\n'+text:text;
+}
+function chatFinish(reason){
+  if(reason==='stop'||reason==='length')return reason;
+  if(reason==='content_filter')throw filtered();
+  if(reason==='tool_calls'||reason==='function_call')throw toolCall();
+  throw invalid();
+}
+
+function usage(u,model,wire){
+  if(!u)return;
+  const input=wire==='responses'?u.input_tokens:u.prompt_tokens,output=wire==='responses'?u.output_tokens:u.completion_tokens;
+  if(!count(input)||!count(output))return;
+  const cache=(wire==='responses'?u.input_tokens_details:u.prompt_tokens_details)?.cached_tokens;
+  return {...(typeof model==='string'&&/^[\w][\w./:@+-]{0,127}$/.test(model)?{model}:{}),
+    inputTokens:input,outputTokens:output,contextTokens:input,cachedTokens:count(cache)?cache:0};
+}
+
+export function parseCompletedResponse(r){
+  if(r?.status!=='completed')throw invalid();
+  return parseResponse(r);
+}
+function parseResponse(r){
+  if(!r||r.error||!Array.isArray(r.output))throw invalid();
+  if(r.status==='incomplete'&&r.incomplete_details?.reason==='content_filter')throw filtered();
+  const truncated=r.status==='incomplete'&&r.incomplete_details?.reason==='max_output_tokens';
+  if(!truncated&&(r.status!=='completed'||r.incomplete_details!=null))throw invalid();
+  const messages=[],summaries=[];
+  for(const item of r.output){
+    if(item?.status!=null&&item.status!=='completed'&&!(truncated&&item.status==='incomplete'))continue;
+    if(item?.type==='reasoning'){
+      for(const part of list(item.summary))if(part?.type==='summary_text'&&string(part.text).trim())summaries.push(part.text);
+    }else if(finalMessage(item)){
+      const text=list(item.content).map(p=>p?.type==='output_text'?string(p.text):p?.type==='refusal'?string(p.refusal):'').join('');
+      if(text)messages.push(publicAnswer(text));
+    }
+  }
+  if(!truncated&&!messages.join('').trim()&&r.output.some(item=>item?.type==='function_call'))throw toolCall();
+  return {text:finalText(messages.join('\n'),truncated),...(truncated?{truncated:true}:{}),
+    summary:summaries.join('\n\n').slice(0,maxSummary),usage:usage(r.usage,r.model,'responses')};
+}
+function parseChat(r){
+  const choice=r?.choices?.[0],m=choice?.message;
+  if(!r||r.error||m?.role!=='assistant')throw invalid();
+  const reason=chatFinish(choice.finish_reason);
+  return chatResult(string(m.content)+string(m.refusal),reason,r.usage,r.model);
+}
+function chatResult(raw,reason,u,model){
+  const truncated=reason==='length';
+  return {text:finalText(raw,truncated),truncated,summary:'',usage:usage(u,model,'chat')};
+}
+
+async function* chunks(r,limit){
+  if(Number(r.headers.get('content-length'))>limit){await r.body?.cancel();throw tooLarge();}
+  if(!r.body)return;
+  const reader=r.body.getReader();let n=0;
+  try{
+    for(;;){
+      const {done,value}=await reader.read().catch(()=>{throw interrupted();});
+      if(done)return;
+      if((n+=value.length)>limit)throw tooLarge();
+      yield value;
+    }
+  }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+}
+async function read(r,limit){const parts=[];for await(const chunk of chunks(r,limit))parts.push(chunk);return Buffer.concat(parts).toString('utf8');}
+
+// Dispatch only terminated SSE frames. Splits in the middle of a CRLF or a UTF-8 character are valid.
+async function* events(r){
+  const decoder=new TextDecoder();let pending='',data=[],name='',swallowLF=false;
+  for await(const chunk of chunks(r,maxBytes)){
+    const s=decoder.decode(chunk,{stream:true});let start=0;
+    for(let i=0;i<s.length;i++){
+      if(swallowLF){swallowLF=false;if(s[i]==='\n'){start=i+1;continue;}}
+      if(s[i]!=='\n'&&s[i]!=='\r')continue;
+      const line=pending+s.slice(start,i);pending='';start=i+1;swallowLF=s[i]==='\r';
+      if(!line){if(data.length)yield {name,data:data.join('\n')};data=[];name='';continue;}
+      if(line.startsWith(':'))continue;
+      const split=line.indexOf(':'),field=split<0?line:line.slice(0,split),value=split<0?'':line.slice(split+1).replace(/^ /,'');
+      if(field==='event')name=value;else if(field==='data')data.push(value);
+    }
+    pending+=s.slice(start);
+  }
+  if(pending||decoder.decode()||data.length||name)throw interrupted();
+}
+
+function publish(onPartial){
+  let lastTime=0,hadText=false,hadSummary=false;
+  return (text,summary)=>{
+    if(!onPartial||(!text&&!summary))return;
+    const now=Date.now();
+    if(now-lastTime<100&&(hadText||!text)&&(hadSummary||!summary))return;
+    text=publicAnswer(text,true);
+    if(!text&&!summary)return;
+    hadText=!!text;hadSummary=!!summary;lastTime=now;
+    onPartial({text:text.slice(0,maxPreview),summary:summary.slice(0,maxSummary)});
+  };
+}
+async function streamResult(r,wire,onPartial){
+  const preview=publish(onPartial),kinds=new Map();
+  let text='',summary='',finish,u,model;
+  for await(const frame of events(r)){
+    if(frame.name==='error')throw invalid();
+    if(frame.data==='[DONE]'){
+      if(wire!=='chat'||!finish)throw interrupted();
+      return chatResult(text,finish,u,model);
+    }
+    const obj=safeJSON(frame.data);
+    if(!obj||typeof obj!=='object'||obj.error)throw invalid();
+    if(wire==='responses'){
+      const type=obj.type||frame.name;
+      if(frame.name&&obj.type&&frame.name!==obj.type)throw invalid();
+      if(type==='response.completed'||type==='response.incomplete'){
+        if(type!=='response.'+obj.response?.status)throw invalid();
+        return parseResponse(obj.response);
+      }
+      if(['error','response.failed','response.cancelled'].includes(type))throw Error('模型服务报告生成失败或已取消。');
+      if(!onPartial||!count(obj.output_index))continue;
+      if(type==='response.output_item.added'){
+        if(kinds.has(obj.output_index))throw invalid();
+        kinds.set(obj.output_index,{id:obj.item?.id,kind:finalMessage(obj.item)?'message':obj.item?.type==='reasoning'?'reasoning':'other'});
+      }else{
+        const item=kinds.get(obj.output_index);
+        if(!item||(obj.item_id!=null&&obj.item_id!==item.id)||typeof obj.delta!=='string'||!obj.delta)continue;
+        if(item.kind==='message'&&['response.output_text.delta','response.refusal.delta'].includes(type))
+          text=(text+obj.delta).slice(0,maxPreview);
+        else if(item.kind==='reasoning'&&type==='response.reasoning_summary_text.delta')
+          summary=(summary+obj.delta).slice(0,maxSummary);
+        else continue;
+        preview(text,summary);
+      }
+    }else{
+      if(obj.usage)u=obj.usage;if(obj.model)model=obj.model;
+      if(!Array.isArray(obj.choices))throw invalid();
+      for(const c of obj.choices){
+        if(!c||!count(c.index))throw invalid();
+        if(c.index!==0)continue;
+        if(finish||c.delta?.role!=null&&c.delta.role!=='assistant')throw invalid();
+        if(c.finish_reason!=null)finish=chatFinish(c.finish_reason);
+        const part=string(c.delta?.content)+string(c.delta?.refusal);
+        if(part){text+=part;preview(text,'');}
+      }
+    }
+  }
+  if(wire==='chat'&&finish)return chatResult(text,finish,u,model);
+  throw interrupted();
+}
+
+// A missing model, parameter rejection, timeout, 429 or 5xx must never repeat a potentially billable task.
+function unsupported(status,raw,pathname){
+  if(status===405)return true;
+  if(![400,404,501].includes(status))return false;
+  const body=raw.trim();
+  if(status===404&&body==='Cannot POST '+pathname)return true;
+  let e;try{e=JSON.parse(body)?.error;}catch{return false;}
+  return ['unsupported_endpoint','endpoint_not_found','route_not_found','unknown_endpoint'].includes(e?.code)||
+    /^(?:unknown|unsupported|unrecognized) (?:endpoint|route)(?:\s*:\s*(?:POST\s+)?['"]?\/?v1\/responses['"]?)?[.!]?$/i.test(string(e?.message));
+}
+export function imageMime(buf){
+  if(buf.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';
+  if(buf[0]===255&&buf[1]===216&&buf[2]===255)return 'image/jpeg';
+  if(['GIF87a','GIF89a'].includes(buf.toString('latin1',0,6)))return 'image/gif';
+  if(buf.toString('latin1',0,4)==='RIFF'&&buf.toString('latin1',8,12)==='WEBP')return 'image/webp';
+}
+function modelFiles(items,max,mimeOf){
+  const bad=()=>Error('模型附件格式无效或超过限制。');
+  if(!Array.isArray(items)||items.length>max)throw bad();
+  let bytesLeft=6*1024*1024;
+  return items.map(item=>{
+    if(!item||typeof item.data!=='string'||!item.data||item.data.length>4*Math.ceil(bytesLeft/3))throw bad();
+    const b=Buffer.from(item.data,'base64');
+    if(b.length>bytesLeft||b.toString('base64')!==item.data||!item.mime||mimeOf(b)!==item.mime)throw bad();
+    bytesLeft-=b.length;return 'data:'+item.mime+';base64,'+item.data;
+  });
+}
+export const pdfMime=b=>b.toString('latin1',0,5)==='%PDF-'?'application/pdf':undefined;
+function pdfName(name){
+  const basename=string(name).split(/[/\\]/).at(-1).replace(/[^\p{L}\p{N} ._-]/gu,'_').trim().replace(/\.pdf$/i,'').slice(0,120);
+  return (basename||'document')+'.pdf';
+}
+export async function requestModel({base,key,model,prompt,signal,wire='chat',instructions,onUsage,onSummary,onPartial,onTruncated,contextWindow,stream=false,images=[],documents=[]}){
+  if(!['chat','responses','auto'].includes(wire))throw Error('模型接口格式只支持 chat、responses 或 auto。');
+  const prefix=base.replace(/\/+$/,'').replace(/\/v1$/,'')+'/v1';
+  const urls=modelFiles(images,3,imageMime);
+  const docs=modelFiles(documents,2,pdfMime).map((file_data,i)=>({filename:pdfName(documents[i].name),file_data}));
+  const headers={'Content-Type':'application/json'};if(key)headers.Authorization='Bearer '+key;
+  for(const format of wire==='auto'?['responses','chat']:[wire]){
+    signal?.throwIfAborted();
+    const url=prefix+(format==='responses'?'/responses':'/chat/completions');
+    const parts=urls.length||docs.length?[{type:format==='responses'?'input_text':'text',text:prompt},
+      ...urls.map(url=>format==='responses'?{type:'input_image',image_url:url,detail:'auto'}:{type:'image_url',image_url:{url}}),
+      ...docs.map(file=>format==='responses'?{type:'input_file',...file}:{type:'file',file})]:null;
+    const body=format==='responses'?{model,input:parts?[{role:'user',content:parts}]:prompt,max_output_tokens:4096,store:false,
+      ...(instructions?{instructions}:{}),...(onSummary?{reasoning:{summary:'auto'}}:{})}:
+      {model,messages:[...(instructions?[{role:'system',content:instructions}]:[]),{role:'user',content:parts||prompt}],max_tokens:4096};
+    if(stream){body.stream=true;if(format==='chat')body.stream_options={include_usage:true};}
+    const r=await fetch(url,{method:'POST',headers,redirect:'error',signal,body:JSON.stringify(body)});
+    if(!r.ok){
+      if(wire==='auto'&&format==='responses'&&[400,404,405,501].includes(r.status)){
+        const raw=await read(r,8192);if(unsupported(r.status,raw,new URL(url).pathname))continue;
+      }else await r.body?.cancel();
+      throw Object.assign(Error('模型接口返回 HTTP '+r.status),{status:r.status});
+    }
+    const result=/^text\/event-stream(?:\s*;|$)/i.test(r.headers.get('content-type')||'')?
+      await streamResult(r,format,onPartial):
+      (format==='responses'?parseResponse:parseChat)(safeJSON(await read(r,maxBytes)));
+    signal?.throwIfAborted();
+    if(result.truncated)onTruncated?.();
+    if(result.usage)onUsage?.({...result.usage,model:result.usage.model||model,...(count(contextWindow)&&contextWindow>0?{contextWindow}:{})});
+    if(result.summary)onSummary?.(result.summary);
+    return result.text;
+  }
+}

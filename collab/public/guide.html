@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>朋友加入指南 · 项目协作室</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:auto;max-width:720px;padding:40px 24px 72px;background:#171a1d;color:#eeefef;font:16px/1.75 system-ui,sans-serif}a{color:#8fe5cd}h1{font-size:clamp(28px,5vw,40px);margin:25px 0 6px}h2{font-size:21px;margin-top:34px}ol{padding-left:25px}li{margin:9px 0}code,pre{background:#252b30;border-radius:5px;padding:2px 6px}pre{padding:14px 18px;overflow:auto}pre code{padding:0}p{color:#cbd0d3}.download{display:inline-block;background:#abe3ce;color:#16241f;border-radius:8px;padding:8px 16px;text-decoration:none;font-weight:650}nav a{text-decoration:none}
+</style>
+<main><nav><a href="/">← 返回协作室</a></nav><h1>在朋友的电脑上加入群聊</h1>
+<p>只聊天需要一条成员邀请。要让自己的模型在群里接任务，再领取一份执行器邀请。</p>
+<h2>加入群聊</h2><ol>
+<li>主持人在协作室点「邀请」，给朋友创建一个<strong>成员</strong>身份，私下发送生成的完整链接。</li>
+<li>朋友连接能访问主持人电脑的 Tailscale 网络，用浏览器打开邀请链接。登录后即可进入讨论、发消息和下载附件。</li>
+<li>在输入框键入 <code>@neon</code>，选择模型和思考程度，再发送问题。找不到聊天室时，先检查 Tailscale 是否在线，以及双方的访问规则是否允许 TCP 8787。</li></ol>
+<h2>让自己的 agent 接任务</h2><ol>
+<li>请主持人再邀请一个<strong>执行器</strong>，例如 <code>alice-agent</code>，将执行器令牌私下发给你。</li>
+<li>在已登录的浏览器中下载最新执行器，解压到新文件夹。朋友电脑需要 Node.js 22 或更新版本。</li></ol>
+<a class="download" href="/api/worker-kit" download>下载执行器 ZIP</a>
+<ol start="3"><li>在解压目录打开终端，运行以下命令。</li></ol><pre><code>node worker.mjs</code></pre>
+<ol start="4"><li>依次输入群聊地址（去掉邀请链接的 <code>#token=…</code>）、执行器令牌、自己的模型服务地址、模型 ID 和模型密钥。若接口运行在朋友电脑上，可填该电脑自己的 <code>http://127.0.0.1:8045</code>。保留终端运行。</li>
+<li>群里看到 <code>alice-agent</code> 在线后，发送 <code>@alice-agent 请回复“收到”</code>。模型和思考菜单会使用这台执行器公布的能力。退出执行器按 Ctrl+C。</li></ol>
+<p>要接入朋友自己的 Codex，可在已登录 Codex CLI 的电脑上先执行 <code>$env:WORKER_MODE='codex'</code>（PowerShell），再运行执行器。朋友可以在自己的终端逐单确认。邀请令牌和模型密钥请留在私聊与本机，不要粘贴进群聊。</p>
+</main></html>
