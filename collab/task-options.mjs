@@ -1,7 +1,7 @@
 import {one,run} from './store.mjs';
-import {getCapabilities} from './capabilities.mjs';
+import {getCapabilities,validOutputLimit} from './capabilities.mjs';
 
-const plain={models:[],plugins:[],modes:['execute'],canAuto:false};
+const plain={models:[],plugins:[],modes:['execute'],canAuto:false,outputLimit:false};
 const text=(v,n=140)=>typeof v==='string'?v.slice(0,n):'';
 const natural=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const error=msg=>Object.assign(Error(msg),{status:400});
@@ -14,7 +14,8 @@ export function cleanCaps(raw){
       ...(natural(m.contextWindow)&&m.contextWindow>0?{contextWindow:m.contextWindow}:{})
     })),
     plugins:list(raw?.plugins).slice(0,128).filter(p=>typeof p?.id==='string'&&p.id.length<=180).map(p=>({id:p.id,label:text(p.label)||p.id})),
-    modes:list(raw?.modes).includes('plan')?['execute','plan']:['execute'],canAuto:raw?.canAuto===true
+    modes:list(raw?.modes).includes('plan')?['execute','plan']:['execute'],canAuto:raw?.canAuto===true,
+    outputLimit:raw?.adapter!=='codex'&&raw?.outputLimit===true
   };
 }
 export function updateWorkerCaps(name,raw){
@@ -28,22 +29,26 @@ export async function available(agent,owner){
     const c=one('SELECT capabilities FROM worker_capabilities WHERE name=?',agent);
     if(c)caps=JSON.parse(c.capabilities);
   }
-  return {...caps,canAuto:owner&&caps.canAuto,plugins:owner?caps.plugins:[]};
+  return {...caps,outputLimit:caps.adapter!=='codex'&&caps.outputLimit===true,canAuto:owner&&caps.canAuto,plugins:owner?caps.plugins:[]};
 }
 export async function selectOptions(agent,v,owner){
   if(v==null)return {};
   if(typeof v!=='object'||Array.isArray(v))throw error('任务设置格式无效');
   const model=v.model||'',effort=v.effort||'',mode=v.mode||'execute',approval=v.approval||'default',plugins=v.plugins??[];
+  const {maxOutputTokens}=v;
+  if(maxOutputTokens!==undefined&&!validOutputLimit(maxOutputTokens))throw error('输出额度必须是 1024 到 32768 之间的整数');
   if(!Array.isArray(plugins)||plugins.length>8)throw error('单次最多选择 8 个插件');
-  if(!model&&!effort&&mode==='execute'&&approval==='default'&&!plugins.length)return {};
+  if(!model&&!effort&&mode==='execute'&&approval==='default'&&!plugins.length&&maxOutputTokens===undefined)return {};
   const c=await available(agent,owner);
+  if(maxOutputTokens!==undefined&&!c.outputLimit)throw error('该执行器不支持手动设置输出额度');
   const m=c.models.find(x=>x.id===model);
   if(model&&!m)throw error('所选模型已不可用，请刷新选择');
   if(effort&&!m?.efforts.includes(effort))throw error('请为选中的模型选择支持的思考程度');
   if(!c.modes.includes(mode))throw error('该执行器不支持此模式');
   if(!['auto','default'].includes(approval)||approval==='auto'&&(!c.canAuto||mode==='plan'))throw error('当前用户或模式不能使用自动审批');
   if(plugins.length&&(mode==='plan'||plugins.some(id=>!c.plugins.some(p=>p.id===id))))throw error('所选插件不可用');
-  return {model,effort,mode,approval,auto:approval==='auto',plugins:[...new Set(plugins)],...(m?.contextWindow?{contextWindow:m.contextWindow}:{})};
+  return {model,effort,mode,approval,auto:approval==='auto',plugins:[...new Set(plugins)],
+    ...(m?.contextWindow?{contextWindow:m.contextWindow}:{}),...(maxOutputTokens===undefined?{}:{maxOutputTokens})};
 }
 export const storedOptions=id=>JSON.parse(one('SELECT options FROM task_settings WHERE task=?',id)?.options||'{}');
 export function saveUsage(t,raw){

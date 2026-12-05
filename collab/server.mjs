@@ -98,16 +98,20 @@ async function handle(req,res){
     run('UPDATE persons SET seen=? WHERE name=?',Date.now(),me.name);
     if(post&&p==='/api/worker/claim'){
       const raw=await body(req);
-      let reported=false,reader=false,structured=false,native=false;
+      let reported=false,reader=false,structured=false,native=false,outputLimit=false;
       if(raw.length){
         let packet;try{packet=JSON.parse(raw);}catch{bad(400,'能力数据格式无效');}
-        if(packet?.capabilities){updateWorkerCaps(me.name,{...packet.capabilities,adapter:packet.adapter==='codex'?'codex':'provider'});reported=true;reader=packet.roomReader===1;structured=packet.runtime===2;native=packet.adapter==='codex';}
+        if(packet?.capabilities){
+          native=packet.adapter==='codex';outputLimit=!native&&packet.capabilities.outputLimit===true;
+          updateWorkerCaps(me.name,{...packet.capabilities,adapter:native?'codex':'provider'});
+          reported=true;reader=packet.roomReader===1;structured=packet.runtime===2;
+        }
       }
       if(!reported)run('DELETE FROM worker_capabilities WHERE name=?',me.name);
       const t=claim(me.name);
       if(!t)return reply(res,{task:null});
       const options=storedOptions(t.id);
-      if(!reported&&Object.keys(options).length){
+      if((!reported&&Object.keys(options).length)||(options.maxOutputTokens!==undefined&&!outputLimit)){
         finish(t,'远程执行器版本过旧，无法应用本次设置。请从加入指南下载新版执行器。',false);
         return reply(res,{task:null});
       }

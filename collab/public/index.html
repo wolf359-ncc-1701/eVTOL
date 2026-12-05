@@ -58,6 +58,13 @@
         <label>模型<select id="model-select" aria-label="任务模型"></select></label><label>思考程度<select id="effort-select" aria-label="思考程度"></select></label>
         <span id="cap-note" class="cap-note"></span>
       </div>
+      <div id="output-limit" class="output-limit" hidden>
+        <label for="output-limit-slider">输出上限</label>
+        <input id="output-limit-slider" type="range" min="0" max="32768" step="1024" value="0" aria-valuetext="自动">
+        <span id="output-limit-value">自动</span>
+        <button id="output-limit-reset" type="button">恢复自动</button>
+      </div>
+      <p id="output-limit-unsupported" class="output-limit-note" hidden>当前执行器不支持设置输出上限</p>
       <div class="compose-tools"><button type="button" id="tools-open" class="tool-trigger" title="打开任务工具" aria-label="打开任务工具"><svg class="glyph"><use href="#i-plus"/></svg>工具</button>
         <button type="button" id="attach" class="icon" title="上传文件" aria-label="上传文件"><svg><use href="#i-attach"/></svg></button>
         <button type="button" id="mention" class="icon at" title="提及成员或智能体" aria-label="提及成员或智能体" aria-expanded="false">@</button>

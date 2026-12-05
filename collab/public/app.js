@@ -420,6 +420,7 @@ function taskRow(t){
   if(t.repoDocs)facts.push(['仓库资料','已准备本讨论仓库资料']);
   if(opts.model&&opts.model!=='default')facts.push(['模型',opts.model]);
   if(opts.effort&&opts.effort!=='default')facts.push(['思考程度',levels[opts.effort]||opts.effort]);
+  if(opts.maxOutputTokens)facts.push(['输出上限',nf.format(opts.maxOutputTokens)+' tokens']);
   if(opts.mode==='plan')facts.push(['模式','计划']);
   if(opts.approval==='auto')facts.push(['审批','自动审批']);
   if(Array.isArray(opts.plugins)&&opts.plugins.length)facts.push(['插件',opts.plugins.join('、')]);
@@ -518,7 +519,8 @@ function options(){
   const allowed=new Set((cap?.plugins||[]).map(p=>p.id));
   return {model:m?.id||'',effort:m?.efforts?.includes(saved.effort)?saved.effort:'',mode,
     approval:mode==='execute'&&cap?.canAuto&&saved.approval==='auto'?'auto':'default',
-    plugins:mode==='execute'&&state?.me.role==='owner'?(saved.plugins||[]).filter(p=>allowed.has(p)):[]};
+    plugins:mode==='execute'&&state?.me.role==='owner'?(saved.plugins||[]).filter(p=>allowed.has(p)):[],
+    ...(cap?.outputLimit===true&&saved.maxOutputTokens?{maxOutputTokens:saved.maxOutputTokens}:{})};
 }
 function setOptions(change){if(!target()||!cap)return;settings.set(toolKey,{...options(),...change});paintTools();}
 function fillSelect(el,list,value,placeholder){
@@ -573,6 +575,14 @@ function paintTools(){
   fillSelect($('effort-select'),(m?.efforts||[]).map(v=>[v,levels[v]||v]),o.effort,'默认');
   $('cap-note').textContent=!a?'':capError?'配置不可用，可按默认设置派工。':!cap?'正在读取能力…':!models.length?'执行器未提供模型配置。':!o.model?'选择模型可查看支持的思考程度。':!m?.efforts?.length?'该模型未提供思考程度选项。':'';
   $('cap-note').hidden=!$('cap-note').textContent;
+  const hasOutputLimit=!!a&&cap?.outputLimit===true, slider=$('output-limit-slider');
+  $('output-limit').hidden=!hasOutputLimit;
+  $('output-limit-unsupported').hidden=!a||!cap||hasOutputLimit;
+  slider.value=o.maxOutputTokens||0;
+  const limitLabel=o.maxOutputTokens?nf.format(o.maxOutputTokens)+' tokens':'自动';
+  slider.setAttribute('aria-valuetext',limitLabel);
+  $('output-limit-value').textContent=limitLabel;
+  $('output-limit-reset').disabled=!o.maxOutputTokens;
   $('active-options').textContent=a?[o.mode==='plan'?'计划模式':'',o.approval==='auto'?'自动审批':'',o.plugins.length?o.plugins.length+' 个插件':''].filter(Boolean).join(' · '):'';
   $('metrics-strip').textContent='Codex '+metricSummary(metrics?.codex,'codex')+'　AGY '+metricSummary(metrics?.agy,'agy')+'　'+(metrics?.context?.source==='estimated'?'上下文估算 ':'最近上下文 ')+metricSummary(metrics?.context,'context');
   const g=draftUsage(metrics?.context);$('draft-budget').textContent=draftLine(g);$('draft-budget').dataset.over=String(g.ratio!==null&&g.ratio>=100);
@@ -582,6 +592,8 @@ function paintTools(){
 }
 $('model-select').onchange=e=>{setOptions({model:e.target.value,effort:''});capPending=null;if(cap?.metrics)cap={...cap,metrics:{...cap.metrics,context:null}};updateTools(true);};
 $('effort-select').onchange=e=>setOptions({effort:e.target.value});
+$('output-limit-slider').oninput=e=>setOptions({maxOutputTokens:Number(e.target.value)});
+$('output-limit-reset').onclick=()=>{setOptions({maxOutputTokens:0});$('output-limit-slider').focus();};
 function toolRow(group,label,info,fn,disabled=false,pressed){
   const b=newButton('','tool-row',fn);b.append(node('span','',label),node('small','',info));b.disabled=disabled;
   if(pressed!==undefined)b.setAttribute('aria-pressed',String(pressed));group.append(b);return b;

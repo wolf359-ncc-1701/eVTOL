@@ -10,7 +10,8 @@ const validModel=s=>typeof s==='string'&&/^[\w][\w./:@+-]{0,127}$/.test(s);
 const validPlugin=s=>typeof s==='string'&&/^[\w-]+@[\w-]+$/.test(s);
 const read=async(f,otherwise='')=>fs.readFile(f,'utf8').then(s=>s.replace(/^\uFEFF/,'')).catch(()=>otherwise);
 const json=async f=>{try{return JSON.parse(await read(f));}catch{return {}; }};
-const empty=()=>({models:[],plugins:[],modes:['execute','plan'],canAuto:false});
+const empty=()=>({models:[],plugins:[],modes:['execute','plan'],canAuto:false,outputLimit:false});
+export const validOutputLimit=v=>Number.isSafeInteger(v)&&v>=1024&&v<=32768;
 export function childEnv() {
   const env={};
   const allowed=/^(?:PATH|PATHEXT|SystemRoot|WINDIR|ComSpec|SystemDrive|TEMP|TMP|TMPDIR|HOME|USERPROFILE|USERNAME|USERDOMAIN|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|ProgramData|ProgramFiles(?:\(x86\))?|ProgramW6432|LANG|LC_ALL|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|SSL_CERT_FILE|CODEX_HOME|CODEX_PERMISSION_PROFILE|CODEX_SANDBOX_NETWORK_DISABLED)$/i;
@@ -83,7 +84,7 @@ export async function getCapabilities(agent){
   const rows=await cached('router',localModels),base='gemini-4-'+agent;
   const models=rows.filter(x=>/^gemini-4-(?:neon|hydrogen|carbon)(?:-|$)/.test(x.id)&&!levels.some(e=>x.id.endsWith('-'+e))).map(x=>catalogModel(x.id,rows));
   models.sort((a,b)=>Number(b.id===base)-Number(a.id===base));
-  return {...empty(),models};
+  return {...empty(),models,outputLimit:true};
 }
 export function routerModel(model,effort){
   const id=['neon','hydrogen','carbon'].includes(model)?'gemini-4-'+model:model;
@@ -102,5 +103,8 @@ export function validateOptions(options={},caps) {
   const plugins=options.plugins||[];
   if(!Array.isArray(plugins)||plugins.length>32||plugins.some(id=>!validPlugin(id)||!caps.plugins.some(x=>x.id===id))||mode==='plan'&&plugins.length)
     throw Error('所选插件不存在或计划模式不允许调用插件。');
-  return {mode,auto,model,effort,plugins:[...new Set(plugins)],contextWindow:selected?.contextWindow};
+  const {maxOutputTokens}=options;
+  if(maxOutputTokens!==undefined&&(!caps.outputLimit||!validOutputLimit(maxOutputTokens)))
+    throw Error('执行器不支持所选输出额度。');
+  return {mode,auto,model,effort,plugins:[...new Set(plugins)],contextWindow:selected?.contextWindow,maxOutputTokens};
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {profileFor,dispatchTool,runSession,toolAccess} from './agent-runtime.mjs';
+import {profileFor,dispatchTool,isControlOutput,runSession,toolAccess} from './agent-runtime.mjs';
 import {requestedFormats,createArtifact,publishArtifact} from './artifact-factory.mjs';
 import {nativeItemEvents} from './codex-runner.mjs';
 import {verifyTextThread} from './codex-text.mjs';
@@ -84,4 +84,57 @@ test('a normal answer may document a tool in Markdown and may contain ordinary J
   for(const msg of ['# Protocol\n\nExample: {"room_list":"repo"}.','{"tool":"lathe","speed":500}','{"version":2,"steps":["read","write"]}','```json\n{"version":2}\n```']){
     assert.equal(await runSession({profile:profileFor('hydrogen'),prompt:'write',generate:async()=>msg}),msg);
   }
+});
+test('an announced read with trailing tool JSON is repaired before delivery',async()=>{
+  const malformed='我将先读取 `repo/notes.md`，核对尺寸。{"room_read":"repo/notes.md"}';
+  const prompts=[],reads=[];
+  const run={profile:profileFor('hydrogen'),prompt:'核对尺寸',scope:{overview:'fixture',read:key=>{reads.push(key);return '宽 42 mm';}}};
+  const answer=await runSession({...run,generate:async prompt=>{
+    prompts.push(prompt);
+    if(prompts.length===1)return malformed;
+    if(prompts.length===2){assert.match(prompt,/重新回答/);return '{"room_read":"repo/notes.md"}';}
+    assert.match(prompt,/宽 42 mm/);
+    return '宽度为 42 mm。';
+  }});
+  assert.equal(answer,'宽度为 42 mm。');
+  assert.deepEqual(reads,['repo/notes.md']);
+  assert.equal(prompts.length,3);
+  await assert.rejects(()=>runSession({...run,generate:async()=>malformed}),/工具请求格式无效/);
+  assert.deepEqual(reads,['repo/notes.md']);
+});
+test('a workspace tool envelope can also follow multi-line prose',()=>{
+  assert.equal(isControlOutput('I will check the size.\n{"commentary":"Read a \\"quoted\\" path","arguments":{"key":"repo/example.txt"},"tool":"workspace.read"}'),true);
+});
+test('inline and fenced action examples and nested application JSON remain visible',()=>{
+  for(const msg of [
+    'Example: `{"room_read":"repo/notes.md"}`',
+    'An example:\n\n```json\n{"room_read":"repo/notes.md"}\n```',
+    'Configuration: {"example":{"room_read":"repo/notes.md"}}',
+  ])assert.equal(isControlOutput(msg),false);
+});
+test('a repeated identical room read is corrected once without re-executing the tool',async()=>{
+  for(const stubborn of [false,true]){
+    let reads=0,round=0;const events=[];
+    const task=runSession({profile:profileFor('codex'),prompt:'verify report',scope:{overview:'inventory',read:()=>{reads++;return 'fixture-221';}},emit:e=>events.push(e),generate:async p=>{
+      round++;if(round===3){assert.match(p,/已实际执行/);assert.match(p,/fixture-221/);if(!stubborn)return 'Verified fixture-221.';}
+      return '{"room_read":"repo/report.txt"}';
+    }});
+    if(stubborn)await assert.rejects(task,/重复/);else assert.equal(await task,'Verified fixture-221.');
+    assert.equal(reads,1);assert.equal(round,3);assert.ok(events.some(e=>e.type==='status'&&/重复/.test(e.label)));
+  }
+});
+test('ephemeral Codex turns receive the host read phase separately from room content',async()=>{
+  const empty={data:[]},thread={thread:{id:'x',environments:[]},approvalPolicy:'never'};
+  let reads=0,round=0;
+  const result=await runSession({profile:profileFor('codex'),prompt:'verify',scope:{overview:'files',read:()=>{reads++;return 'safe-fixture-47';}},
+    generate:async(p,state)=>{
+      const current=round++;assert.equal(state.readCount,current?1:0);assert.equal(state.finalOnly,current===2);
+      await verifyTextThread(async(method,params)=>{
+        if(method==='thread/start'){if(current)assert.match(params.baseInstructions,/宿主已执行/);if(current===2)assert.match(params.baseInstructions,/本轮只能返回最终正文/);
+          assert.doesNotMatch(params.baseInstructions,/safe-fixture-47/);return thread;}
+        return empty;
+      },{},state);
+      return current<2?'{"room_read":"repo/notes.txt"}':'safe-fixture-47';
+    }});
+  assert.equal(reads,1);assert.equal(result,'safe-fixture-47');
 });

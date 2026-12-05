@@ -276,3 +276,31 @@ test('repaired Hydrogen request reads actual bytes then delivers only the final 
   assert.ok(!JSON.stringify(s).includes('PRIVATE-SYNTHETIC-TAIL'));
 },{answer:(p,i)=>{if(i===3)return '# Report\n\nVerified Apricot 472.';
   const path=p.input.match(/inputs\/[a-f0-9]{8}-notes\.txt/)[0];return JSON.stringify({room_read:path})+(i===1?'PRIVATE-SYNTHETIC-TAIL':'');}}));
+
+test('worker downgrade fails a queued manual output limit and still accepts automatic tasks',()=>fixture(async({call,token,calls})=>{
+  const name='budget-worker';
+  const worker=(await (await call('invite',token,{name,role:'worker'})).json()).token;
+  const caps={adapter:'provider',capabilities:{models:[{id:'demo'}],outputLimit:true}};
+  const legacy={adapter:'provider',capabilities:{models:[{id:'demo'}]}};
+  const claim=async settings=>{
+    const response=await call('worker/claim',worker,settings);
+    assert.equal(response.status,200);
+    return (await response.json()).task;
+  };
+  assert.equal(await claim(caps),null);
+  const submit=(text,nonce,options)=>call('messages',token,{thread:'general',text:'@'+name+' '+text,nonce,options});
+  const manual=await submit('first','supported-budget',{maxOutputTokens:8192});
+  assert.equal(manual.status,200,await manual.clone().text());
+  const {job}=await manual.json();
+  assert.equal(await claim(legacy),null);
+  const state=await (await call('state')).json();
+  assert.equal(state.tasks.find(task=>task.id===job)?.status,'failed');
+  assert.match(state.messages.find(message=>message.taskId===job)?.text,/执行器版本过旧/);
+  assert.equal((await submit('second','legacy-budget',{maxOutputTokens:8192})).status,400);
+  const auto=await submit('third','automatic-budget',{});
+  assert.equal(auto.status,200);
+  const accepted=await claim(legacy);
+  assert.equal(accepted.id,(await auto.json()).job);
+  assert.deepEqual(accepted.options,{});
+  assert.equal(calls.length,0);
+}));

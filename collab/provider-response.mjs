@@ -21,6 +21,12 @@ export class ProviderStreamInterruption extends Error {
   }
 }
 export const isProviderStreamInterruption=error=>error instanceof ProviderStreamInterruption;
+class EmptyOutputLimit extends Error {
+  constructor(){
+    super('模型已达到输出上限，未返回可显示的正文。');
+  }
+}
+export const isEmptyOutputLimit=error=>error instanceof EmptyOutputLimit;
 const filtered=()=>Error('模型因内容过滤停止输出。');
 const toolCall=()=>Error('模型请求调用工具，此接口无法执行该调用。');
 const tooLarge=()=>Error('模型响应超过大小限制。');
@@ -28,7 +34,10 @@ const finalMessage=m=>m?.type==='message'&&m.role==='assistant'&&(m.phase==null|
 const safeJSON=s=>{try{return JSON.parse(s);}catch{throw invalid();}};
 function finalText(raw,truncated=false){
   const text=publicAnswer(raw);
-  if(!text.trim())throw Error(truncated?'模型已达到输出上限，未返回可显示的正文。':'模型未返回可显示的正文。');
+  if(!text.trim()){
+    if(truncated)throw new EmptyOutputLimit();
+    throw Error('模型未返回可显示的正文。');
+  }
   return truncated?'【回复已截断】模型已达到输出上限，以下是已生成的部分。\n\n'+text:text;
 }
 function chatFinish(reason){
@@ -66,7 +75,7 @@ function parseResponse(r){
       if(text)messages.push(publicAnswer(text));
     }
   }
-  if(!truncated&&!messages.join('').trim()&&r.output.some(item=>item?.type==='function_call'))throw toolCall();
+  if(!messages.join('').trim()&&r.output.some(item=>item?.type==='function_call'))throw toolCall();
   return {text:finalText(messages.join('\n'),truncated),...(truncated?{truncated:true}:{}),
     summary:summaries.join('\n\n').slice(0,maxSummary),usage:usage(r.usage,r.model,'responses')};
 }
@@ -74,6 +83,7 @@ function parseChat(r){
   const choice=r?.choices?.[0],m=choice?.message;
   if(!r||r.error||m?.role!=='assistant')throw invalid();
   const reason=chatFinish(choice.finish_reason);
+  if(reason==='length'&&(m.tool_calls!=null||m.function_call!=null)&&!publicAnswer(string(m.content)+string(m.refusal)).trim())throw toolCall();
   return chatResult(string(m.content)+string(m.refusal),reason,r.usage,r.model);
 }
 function chatResult(raw,reason,u,model){
@@ -152,7 +162,13 @@ async function streamResult(r,wire,onPartial,signal){
         if(frame.name&&obj.type&&frame.name!==obj.type)throw invalid();
         if(type==='response.completed'||type==='response.incomplete'){
           if(type!=='response.'+obj.response?.status)throw invalid();
-          return parseResponse(obj.response);
+          try{return parseResponse(obj.response);}catch(error){
+            if(isEmptyOutputLimit(error)){
+              if(hasToolCall)throw toolCall();
+              if(publicText().trim())throw Error(error.message);
+            }
+            throw error;
+          }
         }
         if(['error','response.failed','response.cancelled','response.canceled'].includes(type))throw Error('模型服务报告生成失败或已取消。');
         if(type==='response.function_call_arguments.delta'||type==='response.function_call_arguments.done')hasToolCall=true;
@@ -261,6 +277,7 @@ export async function requestModel({base,key,model,prompt,signal,wire='chat',ins
         (format==='responses'?parseResponse:parseChat)(safeJSON(await read(r,maxBytes)));
     }catch(error){
       signal?.throwIfAborted();
+      if(isEmptyOutputLimit(error))error.wire=format;
       if(error instanceof BodyReadInterruption)
         throw Object.assign(interrupted(),{code:'PROVIDER_BODY_READ_INTERRUPTED'});
       throw error;

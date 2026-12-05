@@ -10,6 +10,8 @@ import {linkReply,validateReply,withdraw} from './thread-room.mjs';
 
 db.exec('CREATE TABLE IF NOT EXISTS chat_attachments(message INTEGER PRIMARY KEY,file TEXT NOT NULL UNIQUE); CREATE TABLE IF NOT EXISTS upload_receipts(author TEXT,nonce TEXT,thread TEXT,name TEXT,file TEXT,message INTEGER,PRIMARY KEY(author,nonce))');
 db.exec('CREATE TABLE IF NOT EXISTS room_message_files(message INTEGER NOT NULL,file TEXT PRIMARY KEY);CREATE INDEX IF NOT EXISTS idx_room_message_files ON room_message_files(message)');
+// Read-only references to earlier deliveries. Recalling the inquiry never owns or deletes the file.
+db.exec('CREATE TABLE IF NOT EXISTS room_delivery_refs(message INTEGER NOT NULL,file TEXT NOT NULL,PRIMARY KEY(message,file))');
 export function bundleFile(thread,id,name,bytes){
   const fid=publish(thread,name,bytes);run('INSERT INTO room_message_files VALUES(?,?)',id,fid);return fid;
 }
@@ -136,6 +138,7 @@ export function upload(me,thread,name,bytes,replyTo,nonce){
 export function attachmentMessages(messages){
   const byMessage=new Map(rows('SELECT message,file FROM chat_attachments').map(x=>[x.message,x.file]));
   const sets=new Map();for(const r of rows('SELECT message,file FROM room_message_files ORDER BY rowid')){if(!sets.has(r.message))sets.set(r.message,[]);sets.get(r.message).push(r.file);}
+  for(const r of rows('SELECT r.message,r.file FROM room_delivery_refs r JOIN files f ON f.id=r.file ORDER BY r.rowid')){if(!sets.has(r.message))sets.set(r.message,[]);sets.get(r.message).push(r.file);}
   const plugins=new Map();for(const r of rows('SELECT t.source,s.options FROM tasks t JOIN task_settings s ON s.task=t.id WHERE t.parent IS NULL')){const p=JSON.parse(r.options).plugins;if(p?.length)plugins.set(r.source,p);}
   return messages.map(m=>({...m,fileId:m.withdrawn?null:byMessage.get(m.canonicalId)||null,...(!m.withdrawn&&sets.has(m.canonicalId)?{fileIds:sets.get(m.canonicalId)}:{}),...(!m.withdrawn&&plugins.has(m.canonicalId)?{plugins:plugins.get(m.canonicalId)}:{})}));
 }

@@ -133,7 +133,7 @@ test('multi-member delivery / '+(live?'live providers, host Codex and friend pro
       const requester=who===a?'Ada':who===b?'Bo':(await api(owner,'state')).me.name;
       const wantsCheck=!live&&agent==='neon';
       const instruction='@'+agent+' 生成 Word 文档。RECORD FOR '+agent+'。先实际调用 workspace.read（或 room_read）打开 repo/ledger.txt；即使摘录已有也要核实原文。再核对本讨论的 shared.txt 以及本条所附 current.txt。每份文件只抄写行首为 '+agent+' 的一个编号。最终正文写三个完整编号，每行一个。由协作室导出 Word，不需要手动制作或编写程序。'+(wantsCheck?'请再用 workspace.check 核验 repo/ledger.txt 并在末行抄写 SHA-256。':'');
-      const options=live&&agent==='carbon'?{model:'gemini-4-carbon',effort:'low'}:undefined;
+      const options=live&&agent==='carbon'?{model:'gemini-4-carbon',effort:'low'}:agent==='hydrogen'?{maxOutputTokens:16384}:undefined;
       const f=new FormData();f.set('payload',JSON.stringify({thread,text:instruction,nonce:mark('dispatch'),options}));f.append('files',new Blob([agent+' '+values[agent][2]]),'current.txt');
       const posted=await req(who,'compose',{method:'POST',body:f});assert.equal(posted.status,200);
       const {job,id}=await posted.json();assert.ok(job&&id);pendingJobs.add(job);
@@ -158,6 +158,7 @@ test('multi-member delivery / '+(live?'live providers, host Codex and friend pro
         },live?380000:12000,agent+' completion');
         const task=s.tasks.find(t=>t.id===job),reply=s.messages.find(m=>m.replyTo===id&&['result','error'].includes(m.kind));
         assert.equal(task.status,'done',agent+' '+(reply?.text||task.status).slice(0,300));assert.equal(task.owner,requester);assert.equal(task.agent,agent);
+        if(agent==='hydrogen')assert.equal(task.options.maxOutputTokens,16384);
         assert.equal(task.thread,thread);assert.equal(task.source,id);assert.equal(reply.author,agent);
         assert.equal(s.messages.find(m=>m.id===id).fileIds.length,1);
         assert.ok(watch.observed.has(job),agent+' SSE must arrive while the task is running and before its reply');
@@ -184,6 +185,12 @@ test('multi-member delivery / '+(live?'live providers, host Codex and friend pro
         assert.ok(!result.includes(other));assert.ok(!Object.entries(values).some(([a,vs])=>a!==agent&&vs.some(v=>result.includes(v))));
         assert.equal(unrelated.events.length,0,'cross-discussion SSE');
         if(agent==='friend'){assert.ok(sawDenied);assert.equal((await post(friend,'worker/workspace',{id:job,op:'read',key:'repo/ledger.txt'})).status,403);}
+        if(agent==='hydrogen'){
+          const receipt=await api(who,'messages',{thread,nonce:mark('receipt'),text:'@hydrogen 你的交付文件呢',replyTo:id});
+          const snapshot=await until(async()=>{const state=await api(who,'state');return state.messages.some(m=>m.taskId===receipt.job)&&state;},10000,'member delivery receipt');
+          assert.deepEqual(snapshot.messages.find(m=>m.taskId===receipt.job).fileIds,[fs[0].id]);
+          assert.ok(!snapshot.tasks.find(t=>t.id===receipt.job).activity.some(e=>e.type==='model.start'));
+        }
         st.diagnostic(requester+' → @'+agent+' | '+events.length+' live events | verified downloaded DOCX | '+((Date.now()-started)/1000).toFixed(1)+'s');
       }finally{await api(owner,'cancel',{id:job}).catch(()=>{});pendingJobs.delete(job);}
     });

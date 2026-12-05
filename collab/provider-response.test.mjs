@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {requestModel,parseCompletedResponse,ProviderStreamInterruption,isProviderStreamInterruption} from './provider-response.mjs';
 import {work} from './worker.mjs';
@@ -244,7 +244,7 @@ test('malformed or oversize image inputs fail before any network call',async t=>
   assert.equal(sent.length,0);
 });
 test('worker keeps room and provider credentials separate and bounds the complete result envelope',async t=>{
-  let finish,request; const readFiles=[];
+  let finish,request,claim; const readFiles=[];
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const u=new URL(url);assert.equal(opts.redirect,'error');
     if(u.hostname==='provider.invalid'){
@@ -254,8 +254,8 @@ test('worker keeps room and provider credentials separate and bounds the complet
       return json({...response,output:[{type:'reasoning',summary:[{type:'summary_text',text:'界'.repeat(16000)}]},msg('\u0000'.repeat(50000)+'正文')]});
     }
     assert.equal(u.hostname,'room.invalid');assert.equal(opts.headers.Authorization,'Bearer room-key');
-    if(u.pathname.endsWith('/claim'))return json({task:{id:'task',options:{mode:'plan'},instruction:'任务',attachmentContext:'选定的文档摘录',files:[
-      {id:'unselected',name:'unrelated.txt',size:1},{id:'image',name:'selected.png',size:png.length,selected:true}]}});
+    if(u.pathname.endsWith('/claim')){claim=JSON.parse(opts.body);return json({task:{id:'task',options:{mode:'plan',maxOutputTokens:8192},instruction:'任务',attachmentContext:'选定的文档摘录',files:[
+      {id:'unselected',name:'unrelated.txt',size:1},{id:'image',name:'selected.png',size:png.length,selected:true}]}});}
     if(u.pathname.endsWith('/pulse'))return json({status:'running'});
     if(u.pathname.includes('/files/')){readFiles.push(u.pathname);return new Response(png);}
     if(u.pathname.endsWith('/finish')){assert.ok(Buffer.byteLength(opts.body)<=98000);finish=JSON.parse(opts.body);return json({ok:true});}
@@ -264,6 +264,7 @@ test('worker keeps room and provider credentials separate and bounds the complet
   await work({room:'https://room.invalid',token:'room-key',wire:'responses',modelImages:true,model:'test-model',
     base:'https://provider.invalid',key:'provider-key',once:true,signal:new AbortController().signal,log:()=>{}});
   assert.deepEqual(readFiles,['/api/worker/files/task/image']);assert.match(request.input[0].content[0].text,/选定的文档摘录/);
+  assert.equal(claim.capabilities.outputLimit,true);assert.equal(request.max_output_tokens,8192);
   assert.match(request.instructions,/plan/i);assert.equal(request.input[0].content[1].type,'input_image');
   assert.equal(finish.ok,true);assert.ok(finish.text.length);assert.equal(finish.reasoningSummary,'界'.repeat(8000));
 });
@@ -282,4 +283,62 @@ test('extracted worker ZIP starts with all its local modules and contains no use
   }finally{
     await rm(dir,{recursive:true,force:true,maxRetries:3});
   }
+});
+
+let budgetOptions,gemini,budgetDb,budgetDir;
+before(async()=>{
+  budgetDir=await mkdtemp(path.join(os.tmpdir(),'collab-output-budget-'));
+  const prior=process.env.COLLAB_DATA;
+  process.env.COLLAB_DATA=budgetDir;
+  budgetOptions=await import('./task-options.mjs');
+  ({db:budgetDb}=await import('./store.mjs'));
+  ({gemini}=await import('./jobs.mjs'));
+  if(prior===undefined)delete process.env.COLLAB_DATA;else process.env.COLLAB_DATA=prior;
+});
+after(async()=>{budgetDb?.close();if(budgetDir)await rm(budgetDir,{recursive:true,force:true,maxRetries:3});});
+
+test('room keeps automatic output implicit and validates exact manual limits against worker support',async()=>{
+  const {available,selectOptions,updateWorkerCaps}=budgetOptions;
+  updateWorkerCaps('provider',{adapter:'provider',outputLimit:true});
+  updateWorkerCaps('legacy',{adapter:'provider'});
+  updateWorkerCaps('cli',{adapter:'codex',outputLimit:true});
+  assert.deepEqual(await selectOptions('provider',{},true),{});
+  for(const limit of [1024,32768])assert.equal((await selectOptions('provider',{maxOutputTokens:limit},false)).maxOutputTokens,limit);
+  for(const limit of [null,'1024',1023,32769,1024.5])await assert.rejects(selectOptions('provider',{maxOutputTokens:limit},true),{status:400});
+  for(const name of ['cli','legacy']){
+    assert.equal((await available(name,true)).outputLimit,false);
+    await assert.rejects(selectOptions(name,{maxOutputTokens:1024},true),{status:400});
+  }
+});
+
+for(const [wire,documentTask,limit,expected] of [
+  ['chat',false,undefined,[4096,16384]],
+  ['responses',true,undefined,[16384,32768]],
+  ['chat',true,3072,[3072]]
+])test(wire+' handles an empty output-limit stop with budgets '+expected.join(', '),async t=>{
+  const blank=wire==='chat'?json(chatReply('length','<think>secret</think>')):json({...incomplete,output:[]});
+  const sent=calls(t,blank,json(wire==='chat'?chat:response));
+  const settings={base:'http://localhost:8045',key:'fake',wire,model:'test-model',stream:true,claimRecovery:()=>true,documentTask,...(limit===undefined?{}:{maxOutputTokens:limit})};
+  const result=gemini('neon','instructions and committed tool results',undefined,settings);
+  if(limit===undefined)assert.equal(await result,wire==='chat'?'old answer':'answer');
+  else await assert.rejects(result,/输出上限.*正文/);
+  const field=wire==='chat'?'max_tokens':'max_output_tokens';
+  assert.deepEqual(sent.map(x=>x.body[field]),expected);
+  if(sent.length===2){
+    const [first,second]=sent;
+    assert.equal(second.url,first.url);
+    assert.deepEqual(second.body,{...first.body,[field]:expected[1]});
+  }
+});
+
+test('an automatic budget does not retry a usable, filtered, cancelled, or non-loopback result',async t=>{
+  const ctl=new AbortController();
+  const sent=calls(t,json(chatReply('length',clippedText)),json(chatReply('content_filter','')),json(chatReply('length','')));
+  const settings={base:'http://localhost:8045',key:'fake',wire:'chat',stream:true,claimRecovery:()=>assert.fail('must not claim retry')};
+  assert.match(await gemini('neon','work',undefined,settings),/可公开的半段文字/);
+  await assert.rejects(gemini('neon','work',undefined,settings),/过滤/);
+  await assert.rejects(gemini('neon','work',undefined,{...settings,base:'https://provider.invalid'}),/输出上限/);
+  ctl.abort();
+  await assert.rejects(gemini('neon','work',ctl.signal,settings),{name:'AbortError'});
+  assert.equal(sent.length,3);
 });

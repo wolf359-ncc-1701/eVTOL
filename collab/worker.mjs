@@ -73,7 +73,7 @@ export async function work({ room, token, mode = 'model', base, model, models = 
     else{
       const rows=await modelCatalog(base,key).catch(()=>[]);
       const allowed=[model,...models.filter(id=>rows.some(x=>x.id===id))];
-      caps={models:[...new Set(allowed)].slice(0,32).map(id=>catalogModel(id,rows)),plugins:[],modes:['execute','plan'],canAuto:false};
+      caps={models:[...new Set(allowed)].slice(0,32).map(id=>catalogModel(id,rows)),plugins:[],modes:['execute','plan'],canAuto:false,outputLimit:true};
     }
     capTime=Date.now();
   }
@@ -168,9 +168,10 @@ export async function work({ room, token, mode = 'model', base, model, models = 
       const emit=e=>{if(task.runtime!==2||e.tool?.startsWith('workspace.')||pending.length>=48)return;pending.push(e);if(e.type==='model.start'||e.type==='commentary')void pulse();};
       const prompt=promptFor({history:history.map(([author,text])=>({author,text})),files:manifest,attachmentContext,instruction:task.instruction});
       action=mode==='codex'?'正在运行远程 Codex':'正在请求模型';
-      const generate=mode==='codex'?p=>codexText({prompt:p,options,signal:sig,onEvent:e=>{log(e.message);emit(e.entry||{type:e.type,label:e.message});},onUsage,onSummary}):
-        p=>requestModel({base,key,wire,model:profile.model+(options.effort?'-'+options.effort:''),prompt:p,images,documents,signal:sig,instructions:options.mode==='plan'?'Only draft a plan. Do not execute the task or take external actions.':undefined,contextWindow:options.contextWindow,onUsage,onSummary,onTruncated:()=>{truncated=true;}});
-      const answer=await runSession({profile,prompt,scope,signal:sig,maxBytes:mode==='codex'?62*1024:Infinity,generate,emit,nativeApproved:mode==='codex',formats:Array.isArray(task.formats)?task.formats.filter(s=>['md','docx'].includes(s)):[]});
+      const formats=Array.isArray(task.formats)?task.formats.filter(s=>['md','docx'].includes(s)):[];
+      const generate=mode==='codex'?(p,phase)=>codexText({prompt:p,phase,options,signal:sig,onEvent:e=>{log(e.message);emit(e.entry||{type:e.type,label:e.message});},onUsage,onSummary}):
+        p=>requestModel({base,key,wire,model:profile.model+(options.effort?'-'+options.effort:''),prompt:p,images,documents,signal:sig,instructions:options.mode==='plan'?'Only draft a plan. Do not execute the task or take external actions.':undefined,contextWindow:options.contextWindow,maxOutputTokens:options.maxOutputTokens??(formats.length?16384:4096),onUsage,onSummary,onTruncated:()=>{truncated=true;}});
+      const answer=await runSession({profile,prompt,scope,signal:sig,maxBytes:mode==='codex'?62*1024:Infinity,generate,emit,nativeApproved:mode==='codex',formats});
       while(pulseBusy)await delay(20,undefined,{signal:sig});
       if(pending.length)await pulse();
       sig.throwIfAborted();

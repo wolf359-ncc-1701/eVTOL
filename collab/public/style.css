@@ -276,3 +276,41 @@ dialog::backdrop { background: #192a246b; }
   @keyframes room-live-pulse{50%{opacity:.48}}
 }
 @media(max-width:650px){.jump-latest{min-height:42px;bottom:8px}}
+
+.output-limit,.output-limit-note {
+  padding-inline: 13px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--quiet);
+  font-size: 12px;
+}
+.output-limit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+}
+.output-limit input {
+  width: 100%;
+  min-height: 36px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+#output-limit-value {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.output-limit button {
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--blue);
+  padding-inline: 2px;
+  white-space: nowrap;
+}
+.output-limit button:not(:disabled):hover { text-decoration: underline; }
+.output-limit-note { padding-block: 6px; }
+@media (max-width: 650px) {
+  .output-limit,.output-limit-note { padding-inline: 8px; }
+  .output-limit input,.output-limit button { min-height: 44px; }
+}
