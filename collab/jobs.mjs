@@ -1,9 +1,17 @@
+import { claimNext } from './task-scheduling.mjs';
+import { publishTaskSnapshot, publishTaskTerminal } from './task-events.mjs';
 import { createTaskArtifact } from './artifact-receipts.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { db, one, rows, run, uid, message, workspace, hash } from './store.mjs';
-import { upload, selectedFiles, bundleContext, addPdfContext } from './attachments.mjs';
+import {
+  upload,
+  selectedFiles,
+  bundleContext,
+  addPdfContext,
+  taskFiles,
+} from './attachments.mjs';
 import {
   requestModel,
   isProviderStreamInterruption,
@@ -32,11 +40,42 @@ import {
   createArtifact,
   publishArtifact,
 } from './artifact-factory.mjs';
-import { activity, withActivity } from './activity.mjs';
+import { activity, withActivity, sendRoomText } from './activity.mjs';
 
 export const models = routerAgents;
 const active = new Map();
 const live = new Map();
+export function setTaskLive(t, partial, { reset = false } = {}) {
+  if (!t || one('SELECT status FROM tasks WHERE id=?', t.id)?.status !== 'running')
+    return;
+  const previous = live.get(t.id) || { text: '', summary: '', revision: 0, seq: 0 };
+  if (
+    typeof partial?.text === 'string' &&
+    (isControlOutput(partial.text) ||
+      /^\s*(?:\{|\x60\x60\x60json)/i.test(publicAnswer(partial.text, true)))
+  )
+    return;
+  const text = reset
+    ? ''
+    : typeof partial?.text === 'string'
+      ? publicAnswer(partial.text, true).slice(0, 64000)
+      : previous.text;
+  const summary = reset
+    ? ''
+    : typeof partial?.summary === 'string'
+      ? publicAnswer(partial.summary, true).slice(0, 8000)
+      : previous.summary;
+  if (!reset && text === previous.text && summary === previous.summary) return;
+  const snapshot = {
+    text,
+    summary,
+    revision: previous.revision + Number(reset),
+    seq: previous.seq + 1,
+  };
+  live.set(t.id, snapshot);
+  publishTaskSnapshot(t, snapshot);
+  sendRoomText(t, snapshot);
+}
 const local = (name) => models.includes(name) || name === 'codex';
 export function known(name) {
   return (
@@ -117,7 +156,7 @@ export function effectiveTask(t) {
 export function context(t, { images = false, excerpt = true } = {}) {
   t = effectiveTask(t);
   const history = rows(
-    "SELECT author,text,kind FROM (SELECT id,author,text,kind FROM messages WHERE thread=? AND (id<=? OR kind='result') ORDER BY id DESC LIMIT 50) ORDER BY id",
+    'SELECT author,text,kind FROM (SELECT id,author,text,kind FROM messages WHERE thread=? AND id<=? ORDER BY id DESC LIMIT 50) ORDER BY id',
     t.thread,
     t.source,
   );
@@ -140,10 +179,7 @@ export function context(t, { images = false, excerpt = true } = {}) {
         ...(f.thread === t.thread ? { local: f.local } : {}),
         selected: true,
       }))
-    : rows(
-        'SELECT id,name,size,local FROM files WHERE thread=? ORDER BY rowid DESC LIMIT 50',
-        t.thread,
-      );
+    : taskFiles(t, 50);
   const rich = excerpt
     ? bundleContext(picked, { images, query: t.instruction })
     : { text: '', images: [] };
@@ -434,6 +470,8 @@ export function finish(
         activity(t, event);
     throw e;
   }
+  publishTaskTerminal(t);
+  live.delete(t.id);
   if (!ok)
     events.push({ type: 'error', label: String(text).slice(0, 420), outcome: 'error' });
   events.push({
@@ -498,6 +536,7 @@ export function cancel(id) {
       'action',
       { terminal: true },
     );
+  if (t && ['queued', 'running', 'approval'].includes(t.status)) publishTaskTerminal(t);
   active.get(id)?.abort();
 }
 function outputBytes(folder, name) {
@@ -580,22 +619,12 @@ async function execute(t) {
       emit = (e) => {
         if (e.type === 'model.start') {
           summary = '';
-          live.delete(t.id);
+          setTaskLive(t, {}, { reset: true });
         }
         activity(t, e);
       };
-    const onPartial = (p) => {
-      if (
-        signal.aborted ||
-        isControlOutput(p.text) ||
-        /^\s*(?:\{|\x60\x60\x60json)/i.test(publicAnswer(p.text, true))
-      )
-        return;
-      const snapshot = {
-        text: publicAnswer(p.text, true).slice(0, 64000),
-        summary: typeof p.summary === 'string' ? p.summary.slice(0, 8000) : '',
-      };
-      if (snapshot.text || snapshot.summary) live.set(t.id, snapshot);
+    const onPartial = (partial) => {
+      if (!signal.aborted) setTaskLive(t, partial);
     };
     const claimRecovery = (reason) => {
       if (recoveryUsed || signal.aborted || process.env.COLLAB_STREAM_RECOVERY === '0')
@@ -801,13 +830,8 @@ function lookupDelivery(t) {
   return true;
 }
 export function claim(agent) {
-  const t = one(
-    "SELECT * FROM tasks t WHERE agent=? AND status='queued' AND NOT EXISTS (SELECT 1 FROM tasks r WHERE r.status='running' AND (r.thread=t.thread OR r.agent=t.agent)) ORDER BY rowid LIMIT 1",
-    agent,
-  );
-  if (t && connectingRepo(t.thread)) return null;
+  const t = claimNext(agent);
   if (t) {
-    run("UPDATE tasks SET status='running',heartbeat=? WHERE id=?", Date.now(), t.id);
     activity(t, { type: 'session.start', label: '执行器已领取任务', outcome: 'running' });
     if (lookupDelivery(t)) return null;
   }

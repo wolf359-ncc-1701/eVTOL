@@ -90,6 +90,18 @@ export function withActivity(tasks) {
     (by.get(task).activity ??= []).push({ ...entry, ...JSON.parse(event) });
   return tasks;
 }
+export function sendRoomText(task, live) {
+  const packet = {
+    thread: task.thread,
+    task: task.id,
+    agent: task.agent,
+    source: task.source,
+    live,
+  };
+  for (const connection of listeners) {
+    if (connection.thread === task.thread) connection.text(packet);
+  }
+}
 export function activityStream(res, thread, member) {
   if (
     listeners.size >= 160 ||
@@ -114,6 +126,7 @@ export function activityStream(res, thread, member) {
   const conn = {
     thread,
     member,
+    text: (packet) => write('event: room-text\ndata: ' + JSON.stringify(packet) + '\n\n'),
     send: (p) =>
       write(
         'id: ' + p.entry.seq + '\nevent: activity\ndata: ' + JSON.stringify(p) + '\n\n',

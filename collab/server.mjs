@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { bridgeResponse } from './responses-bridge.mjs';
+import { bridgeChat, bridgeResponse } from './responses-bridge.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { db, data, root, one, rows, run, uid, hash, account, message } from './store.mjs';
@@ -13,6 +13,7 @@ import {
   prepareSession,
   promptFor,
   finish,
+  setTaskLive,
   cancel,
   pump,
 } from './jobs.mjs';
@@ -196,70 +197,7 @@ async function handle(req, res) {
         data: [{ id: 'project-codex', object: 'model', owned_by: 'project-room' }],
       });
     if (!post || p !== '/v1/chat/completions') bad(403, '此凭据仅用于群聊模型');
-    const v = await json(req);
-    if (v.model !== 'project-codex' || !Array.isArray(v.messages))
-      bad(400, '模型或消息无效');
-    const prompt = field(
-      v.messages
-        .filter(
-          (x) => ['user', 'assistant'].includes(x.role) && typeof x.content === 'string',
-        )
-        .slice(-20)
-        .map((x) => x.role + ' › ' + x.content)
-        .join('\n')
-        .slice(-24000),
-    );
-    const source = message('general', me.name, prompt);
-    const job = queue('general', 'codex', me.name, prompt, null, source);
-    const notice = '任务 ' + job.slice(0, 8) + ' 已进入项目大厅，等待主持人审批。';
-    const chunk = (text, end = false) => ({
-      id: job,
-      object: 'chat.completion.chunk',
-      model: v.model,
-      created: Math.floor(Date.now() / 1000),
-      choices: [
-        { index: 0, delta: { content: text }, finish_reason: end ? 'stop' : null },
-      ],
-    });
-    if (v.stream) {
-      res.writeHead(200, {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-      });
-      res.write('data: ' + JSON.stringify(chunk(notice + '\n\n')) + '\n\n');
-    }
-    const deadline = Date.now() + 420000;
-    let answer = '';
-    while (Date.now() < deadline && !res.destroyed) {
-      const t = one('SELECT status FROM tasks WHERE id=?', job);
-      if (!['approval', 'queued', 'running'].includes(t.status)) {
-        const result = one('SELECT text FROM messages WHERE nonce=?', 'job:' + job);
-        answer = result?.text || '任务状态 ' + t.status;
-        break;
-      }
-      await new Promise((r) => setTimeout(r, 1500));
-    }
-    if (!answer) {
-      cancel(job);
-      answer = '请求已结束，可在项目大厅查看任务记录。';
-    }
-    if (res.destroyed) return;
-    if (v.stream)
-      return res.end(
-        'data: ' + JSON.stringify(chunk(answer, true)) + '\n\ndata: [DONE]\n\n',
-      );
-    return reply(res, {
-      id: job,
-      model: v.model,
-      object: 'chat.completion',
-      choices: [
-        {
-          index: 0,
-          message: { role: 'assistant', content: answer },
-          finish_reason: 'stop',
-        },
-      ],
-    });
+    return bridgeChat(req, res, me, json);
   }
   if (me.role === 'worker') {
     if (!p.startsWith('/api/worker/')) bad(403, '执行器凭据只可领取其任务');
@@ -272,6 +210,7 @@ async function handle(req, res) {
         native = false,
         nativeTools = false,
         artifactTools = false,
+        liveUpdates = false,
         legacy = false,
         outputLimit = false;
       if (raw.length) {
@@ -294,6 +233,7 @@ async function handle(req, res) {
             reader && [3, 4].includes(packet.runtime) && packet.nativeTools === true;
           artifactTools =
             nativeTools && packet.runtime === 4 && packet.artifactTools === true;
+          liveUpdates = nativeTools && packet.liveUpdates === 1;
           structured = nativeTools || packet.runtime === 2;
         }
         legacy =
@@ -331,6 +271,9 @@ async function handle(req, res) {
           profile,
           nativeTools,
           artifactTools,
+          liveUpdates,
+          ack: 0,
+          modelStarted: false,
           legacy,
           calls: 0,
           artifactCalls: new Set(),
@@ -350,6 +293,7 @@ async function handle(req, res) {
             agent: t.agent,
             formats,
             runtime: artifactTools ? 4 : nativeTools ? 3 : 2,
+            ...(liveUpdates ? { liveUpdates: 1 } : {}),
             options,
             ...packet,
             workspaceContext: scope.overview,
@@ -480,15 +424,21 @@ async function handle(req, res) {
     }
     if (post && ['/api/worker/finish', '/api/worker/pulse'].includes(p)) {
       const v = await json(req),
-        t = one('SELECT * FROM tasks WHERE id=? AND agent=?', String(v.id), me.name);
+        t = one('SELECT * FROM tasks WHERE id=? AND agent=?', String(v?.id), me.name);
       if (!t) bad(404, '任务不存在');
       if (p.endsWith('/pulse')) {
         const s = workerScopes.get(t.id);
-        if (t.status === 'running' && s && Array.isArray(v.events)) {
+        if (t.status !== 'running' || !s) return reply(res, { status: t.status });
+        const accepted = !s.liveUpdates || v.seq === s.ack + 1;
+        if (accepted && Array.isArray(v.events)) {
           // A worker can report public commentary and model requests. Only the host
           // emits tool, command, file and artifact receipts from actual operations.
           for (const e of v.events.slice(0, 48)) {
-            if (s.events >= 180) break;
+            if (s.liveUpdates && e?.type === 'model.start') {
+              s.modelStarted = true;
+              setTaskLive(t, { text: '', summary: '' }, { reset: true });
+            }
+            if (s.events >= 180) continue;
             let event;
             if (e?.type === 'commentary' && typeof e.label === 'string')
               event = { type: 'commentary', label: publicAnswer(e.label).slice(0, 300) };
@@ -504,6 +454,28 @@ async function handle(req, res) {
             }
           }
         }
+        if (s.liveUpdates && accepted) {
+          if (
+            s.modelStarted &&
+            v.live &&
+            typeof v.live === 'object' &&
+            !Array.isArray(v.live)
+          ) {
+            const { text, summary } = v.live;
+            if (
+              (text === undefined || typeof text === 'string') &&
+              (summary === undefined || typeof summary === 'string')
+            )
+              setTaskLive(t, {
+                text: text?.slice(0, 64000),
+                summary:
+                  typeof summary === 'string'
+                    ? publicAnswer(summary.slice(0, 8000), true)
+                    : undefined,
+              });
+          }
+          s.ack = v.seq;
+        }
         run(
           "UPDATE tasks SET heartbeat=? WHERE id=? AND status='running'",
           Date.now(),
@@ -511,7 +483,7 @@ async function handle(req, res) {
         );
         if (
           v.action &&
-          t.status === 'running' &&
+          !s.liveUpdates &&
           [
             '正在读取指定附件',
             '正在请求模型',
@@ -524,7 +496,7 @@ async function handle(req, res) {
           ].includes(v.action)
         )
           activity(t, '远程执行器报告：' + v.action);
-        return reply(res, { status: t.status });
+        return reply(res, { status: t.status, ...(s.liveUpdates ? { ack: s.ack } : {}) });
       }
       if (t.status === 'running') {
         let out;

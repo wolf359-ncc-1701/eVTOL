@@ -833,6 +833,7 @@ test('remote artifact accepts only the active worker and replays its verified re
               roomReader: 1,
               nativeTools: true,
               artifactTools: true,
+              liveUpdates: 1,
               adapter: 'model',
               capabilities: { modes: ['execute', 'plan'] },
             })
@@ -852,17 +853,57 @@ test('remote artifact accepts only the active worker and replays its verified re
       assert.equal((await artifact(worker, plan)).status, 403);
       await call('worker/finish', worker, { id: plan, text: '计划已就绪。' });
       const id = await submit('artifact-execute');
-      assert.equal((await claim()).id, id);
+      const task = await claim();
+      assert.equal(task.id, id);
+      assert.equal(task.liveUpdates, 1);
       assert.equal((await artifact(stranger, id)).status, 403);
       assert.equal(
         (await artifact(worker, id, { ...payload, content: 'a'.repeat(2_000_000) }))
           .status,
         413,
       );
-      await call('worker/pulse', worker, {
+      const firstPulse = {
         id,
-        events: [{ type: 'artifact', label: 'spoofed', fileId: 'fake' }],
+        seq: 1,
+        events: [
+          { type: 'model.start' },
+          { type: 'commentary', label: 'Checking material' },
+          { type: 'artifact', label: 'spoofed', fileId: 'fake' },
+        ],
+        live: { text: 'A public draft', summary: 'A public summary' },
+      };
+      const pulse = (data, who = worker) => call('worker/pulse', who, data);
+      assert.equal((await pulse(firstPulse, stranger)).status, 404);
+      assert.deepEqual(await (await pulse(firstPulse)).json(), {
+        status: 'running',
+        ack: 1,
       });
+      assert.deepEqual(await (await pulse(firstPulse)).json(), {
+        status: 'running',
+        ack: 1,
+      });
+      assert.deepEqual(await (await pulse({ ...firstPulse, seq: 3 })).json(), {
+        status: 'running',
+        ack: 1,
+      });
+      const before = (await (await call('state')).json()).tasks.find((t) => t.id === id);
+      assert.equal(before.live.text, 'A public draft');
+      assert.equal(before.live.summary, 'A public summary');
+      assert.equal(before.activity.filter((e) => e.type === 'model.start').length, 1);
+      assert.equal(before.activity.filter((e) => e.type === 'commentary').length, 1);
+      assert.equal(
+        before.activity.some((e) => e.type === 'artifact'),
+        false,
+      );
+      assert.deepEqual(
+        await (await pulse({ id, seq: 2, events: [{ type: 'model.start' }] })).json(),
+        { status: 'running', ack: 2 },
+      );
+      assert.equal(
+        (await (await call('state')).json()).tasks.find((t) => t.id === id).live?.text ||
+          '',
+        '',
+      );
       const responses = await Promise.all([artifact(worker, id), artifact(worker, id)]);
       assert.deepEqual(
         responses.map((r) => r.status),
@@ -881,12 +922,26 @@ test('remote artifact accepts only the active worker and replays its verified re
       assert.equal(active.tasks.find((t) => t.id === id).status, 'running');
       assert.equal(await (await call('files/' + receipt.fileId)).text(), payload.content);
       await call('worker/finish', worker, { id, text: '交付完成。' });
+      assert.equal(
+        (await (await pulse({ ...firstPulse, seq: 3 })).json()).status,
+        'done',
+      );
       assert.equal((await artifact(worker, id)).status, 403);
       const noTool = await submit('artifact-without-tool');
       assert.equal((await claim()).id, noTool);
       await call('worker/finish', worker, { id: noTool, text: '# Chat result only' });
+      const cancelled = await submit('cancelled-remote-update');
+      assert.equal((await claim()).id, cancelled);
+      assert.equal((await (await pulse({ ...firstPulse, id: cancelled })).json()).ack, 1);
+      assert.equal((await call('cancel', token, { id: cancelled })).status, 200);
+      assert.equal(
+        (await (await pulse({ ...firstPulse, id: cancelled, seq: 2 })).json()).status,
+        'cancelled',
+      );
       const state = await (await call('state')).json();
       assert.equal(state.tasks.find((t) => t.id === id).status, 'done');
+      assert.equal(state.tasks.find((t) => t.id === id).live, undefined);
+      assert.equal(state.tasks.find((t) => t.id === cancelled).live, undefined);
       assert.deepEqual(
         state.files.map((f) => f.id),
         [receipt.fileId],

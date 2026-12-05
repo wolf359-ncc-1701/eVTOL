@@ -856,7 +856,7 @@ test('worker submits a native artifact to the room before using its receipt', as
   assert.equal(finish.text, '交付完成。');
 });
 
-test('extracted worker ZIP starts with all its local modules and contains no user files', async () => {
+test('extracted worker ZIP streams public output and retries unacknowledged progress', async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'worker-kit-test-'));
   try {
     const { workerKit } = await import('./worker-kit.mjs');
@@ -888,10 +888,93 @@ test('extracted worker ZIP starts with all its local modules and contains no use
       'worker.mjs',
       '远程执行器.md',
     ]);
-    assert.equal(
-      typeof (await import(pathToFileURL(path.join(dir, 'worker.mjs')))).work,
-      'function',
+    const { work: downloadedWorker } = await import(
+      pathToFileURL(path.join(dir, 'worker.mjs'))
     );
+    let finish,
+      finishStream,
+      fallback,
+      attempts = 0,
+      ack = 0;
+    const accepted = [];
+    const encode = (entry) =>
+      Buffer.from(
+        'data: ' + (typeof entry === 'string' ? entry : JSON.stringify(entry)) + '\n\n',
+      );
+    const delta = (content, reason = null) => ({
+      model: 'test-model',
+      choices: [{ index: 0, delta: { content }, finish_reason: reason }],
+    });
+    t.mock.method(globalThis, 'fetch', async (url, opts) => {
+      const route = new URL(url).pathname;
+      if (route.endsWith('/models')) return json({ data: [] });
+      const packet = JSON.parse(opts.body);
+      if (route.endsWith('/claim')) {
+        assert.equal(packet.liveUpdates, 1);
+        return json({
+          task: { id: 'task', runtime: 4, liveUpdates: 1, instruction: 'Summarize' },
+        });
+      }
+      if (route.endsWith('/pulse')) {
+        if (packet.seq === ack + 1) {
+          accepted.push(packet);
+          ack = packet.seq;
+        }
+        if (packet.seq === 1 && ++attempts === 1) throw Error('Lost acknowledgment');
+        if (packet.live) {
+          assert.ok(packet.live.text.startsWith('Public draft'));
+          assert.equal(finish, undefined);
+          finishStream?.();
+        }
+        return json({ status: 'running', ack });
+      }
+      if (route.endsWith('/completions')) {
+        assert.equal(packet.stream, true);
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(encode(delta('<think>PRIVATE</think>Public draft')));
+              finishStream = () => {
+                clearTimeout(fallback);
+                finishStream = undefined;
+                controller.enqueue(encode(delta(' complete', 'stop')));
+                controller.enqueue(encode('[DONE]'));
+                controller.close();
+              };
+              fallback = setTimeout(finishStream, 2500);
+            },
+            cancel() {
+              clearTimeout(fallback);
+            },
+          }),
+          { headers: { 'Content-Type': 'text/event-stream' } },
+        );
+      }
+      if (route.endsWith('/finish')) {
+        finish = packet;
+        return json({ ok: true });
+      }
+      throw Error('unexpected route');
+    });
+    await downloadedWorker({
+      room: 'https://room.invalid',
+      token: 'room-key',
+      base: 'https://provider.invalid',
+      model: 'test-model',
+      once: true,
+      signal: AbortSignal.timeout(4000),
+      log: () => {},
+    });
+    assert.equal(attempts, 2);
+    assert.equal(
+      accepted
+        .flatMap((packet) => packet.events || [])
+        .filter((event) => event.type === 'model.start').length,
+      1,
+    );
+    assert.ok(accepted.some((packet) => packet.live?.text === 'Public draft'));
+    assert.equal(finish.ok, true);
+    assert.equal(finish.text, 'Public draft complete');
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 3 });
   }

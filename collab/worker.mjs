@@ -197,32 +197,85 @@ export async function work({
     const id = task.id,
       ctl = new AbortController();
     const sig = AbortSignal.any([signal, ctl.signal, AbortSignal.timeout(360_000)]);
+    const liveUpdates = task.liveUpdates === 1;
     let state = 'running',
-      pulseBusy = false,
-      timer;
+      activePulse,
+      timer,
+      liveTimer,
+      pendingLive,
+      sequence = 0;
     const pending = [];
     let action = '';
-    async function pulse() {
-      if (pulseBusy || sig.aborted) return;
-      pulseBusy = true;
-      try {
-        const r = await roomCall(
-          'pulse',
-          { id, action, ...(pending.length ? { events: pending.splice(0, 48) } : {}) },
-          sig,
-        );
-        if (r.status !== 'running') {
-          state = 'cancelled';
-          ctl.abort();
-        }
-      } catch {
-        if (!sig.aborted) {
-          state = 'unreachable';
-          ctl.abort();
-        }
-      } finally {
-        pulseBusy = false;
+    function queueLive() {
+      if (!liveTimer && !sig.aborted) {
+        liveTimer = setTimeout(() => {
+          liveTimer = undefined;
+          void pulse();
+        }, 100);
       }
+    }
+    function pulse() {
+      if (sig.aborted || activePulse) return activePulse;
+      clearTimeout(liveTimer);
+      liveTimer = undefined;
+      const events = pending.splice(0, 12);
+      const live = pending.length ? undefined : pendingLive;
+      if (live) pendingLive = undefined;
+      const seq = liveUpdates && (events.length || live) ? ++sequence : undefined;
+      const packet = {
+        id,
+        ...(action && !liveUpdates ? { action } : {}),
+        ...(seq === undefined ? {} : { seq }),
+        ...(events.length ? { events } : {}),
+        ...(live ? { live } : {}),
+      };
+      async function send() {
+        for (let attempt = 0; ; attempt++) {
+          try {
+            const result = await roomCall('pulse', packet, joinSignal(sig, 4000));
+            if (result.status !== 'running') {
+              state = 'cancelled';
+              ctl.abort();
+              return;
+            }
+            if (seq !== undefined && result.ack !== seq) throw Error('进度确认不匹配。');
+            return;
+          } catch (error) {
+            if (sig.aborted) return;
+            if (
+              (!liveUpdates && events.length) ||
+              attempt === 2 ||
+              [400, 401, 403, 404].includes(error.status)
+            ) {
+              state = 'unreachable';
+              ctl.abort();
+              return;
+            }
+            await delay(200 * (attempt + 1), undefined, { signal: sig }).catch(() => {});
+            if (sig.aborted) return;
+          }
+        }
+      }
+      activePulse = send().finally(() => {
+        activePulse = undefined;
+        if (sig.aborted) return;
+        if (pending.length) void pulse();
+        else if (pendingLive) queueLive();
+      });
+      return activePulse;
+    }
+    async function flushPulse() {
+      while (!sig.aborted && (activePulse || pending.length || pendingLive))
+        await pulse();
+    }
+    function onPartial({ text, summary }) {
+      if (!liveUpdates || sig.aborted) return;
+      pendingLive = {
+        ...pendingLive,
+        ...(typeof text === 'string' ? { text: text.slice(0, 12000) } : {}),
+        ...(typeof summary === 'string' ? { summary: summary.slice(0, 2000) } : {}),
+      };
+      queueLive();
     }
     try {
       await pulse();
@@ -409,10 +462,18 @@ export async function work({
           mode: options.mode,
         });
       const emit = (e) => {
-        if (!['model.start', 'commentary'].includes(e.type) || pending.length >= 48)
-          return;
-        pending.push(e);
-        if (e.type === 'model.start' || e.type === 'commentary') void pulse();
+        if (!['model.start', 'commentary'].includes(e.type) || sig.aborted) return;
+        if (e.type === 'model.start') {
+          pendingLive = undefined;
+          summary = undefined;
+          if (pending.length >= 48) {
+            const commentary = pending.findIndex((event) => event.type === 'commentary');
+            if (commentary >= 0) pending.splice(commentary, 1);
+          }
+        }
+        if (pending.length >= 48) return;
+        pending.push({ type: e.type, label: e.label?.slice(0, 160) });
+        void pulse();
       };
       const ctx = {
         history: history.map(([author, text]) => ({ author, text })),
@@ -437,6 +498,7 @@ export async function work({
           },
           onUsage,
           onSummary,
+          onPartial: liveUpdates ? onPartial : undefined,
         });
       const provider = (request) =>
         requestModel({
@@ -456,6 +518,8 @@ export async function work({
           maxOutputTokens: options.maxOutputTokens ?? (formats.length ? 16384 : 4096),
           onUsage,
           onSummary,
+          stream: liveUpdates,
+          onPartial: liveUpdates ? onPartial : undefined,
           onTruncated: () => {
             truncated = true;
           },
@@ -480,13 +544,12 @@ export async function work({
             ? (prompt, phase) => codex({ prompt, phase })
             : (prompt) => provider({ prompt }),
       });
-      while (pulseBusy) await delay(20, undefined, { signal: sig });
-      if (pending.length) await pulse();
+      await flushPulse();
       sig.throwIfAborted();
       await finish(id, true, answer, usage, summary, truncated);
       log('任务已回传 ' + id);
     } catch (e) {
-      if (pending.length && !sig.aborted) await pulse();
+      await flushPulse();
       if (state === 'cancelled') log('聊天室已取消任务 ' + id);
       else {
         const safe = [
@@ -508,6 +571,7 @@ export async function work({
       }
     } finally {
       if (timer) clearInterval(timer);
+      clearTimeout(liveTimer);
       ctl.abort();
     }
   }
@@ -522,6 +586,7 @@ export async function work({
           runtime: 4,
           nativeTools: true,
           artifactTools: true,
+          liveUpdates: 1,
           adapter: mode,
         },
         signal,

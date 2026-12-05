@@ -668,3 +668,31 @@ export function streamMedia(req, res, f) {
   res.on('close', () => stream.destroy());
   stream.pipe(res);
 }
+
+const fileOrigins = `FROM files f
+  LEFT JOIN chat_attachments a ON a.file=f.id
+  LEFT JOIN room_message_files b ON b.file=f.id
+  WHERE f.thread=?`;
+
+// Legacy files without a message link are visible in their own discussion.
+export function taskFiles(task, limit = 256) {
+  return rows(
+    `SELECT f.id,f.thread,f.name,f.size,f.local ${fileOrigins}
+    AND COALESCE(a.message,b.message,0)<=?
+    ORDER BY f.rowid DESC LIMIT ?`,
+    task.thread,
+    task.source ?? Number.MAX_SAFE_INTEGER,
+    limit,
+  );
+}
+export function laterFilePaths(task) {
+  if (!Number.isSafeInteger(task.source)) return new Set();
+  return new Set(
+    rows(
+      `SELECT f.local ${fileOrigins}
+    AND COALESCE(a.message,b.message,0)>?`,
+      task.thread,
+      task.source,
+    ).map((row) => row.local),
+  );
+}
