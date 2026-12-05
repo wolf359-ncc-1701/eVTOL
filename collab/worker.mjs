@@ -229,7 +229,13 @@ export async function work({
       sig.throwIfAborted();
       timer = setInterval(pulse, 5000);
       const legacy = task.runtime === 2 && task.legacyTools === true;
-      if (task.runtime !== 3 && !legacy) throw Error('协作室未启用可用的执行器协议。');
+      const artifactTools = task.runtime === 4;
+      if (
+        !artifactTools &&
+        !(task.runtime === 3 && task.options?.mode === 'plan') &&
+        !legacy
+      )
+        throw Error('协作室未启用可用的执行器协议。');
       const options = validateOptions(task.options || {}, caps);
       if (typeof task.instruction !== 'string' || task.instruction.length > 24000)
         throw Error('无效的任务内容。');
@@ -403,7 +409,8 @@ export async function work({
           mode: options.mode,
         });
       const emit = (e) => {
-        if (e.tool?.startsWith('workspace.') || pending.length >= 48) return;
+        if (!['model.start', 'commentary'].includes(e.type) || pending.length >= 48)
+          return;
         pending.push(e);
         if (e.type === 'model.start' || e.type === 'commentary') void pulse();
       };
@@ -461,6 +468,11 @@ export async function work({
         emit,
         formats,
         legacy,
+        createArtifact:
+          artifactTools && options.mode !== 'plan'
+            ? ({ filename, format, content }, callId) =>
+                roomCall('artifact', { id, callId, filename, format, content }, sig)
+            : undefined,
         generate: (turn) => provider({ turn }),
         generateCodex: mode === 'codex' ? codex : undefined,
         generateLegacy:
@@ -507,8 +519,9 @@ export async function work({
         {
           capabilities: caps,
           roomReader: 1,
-          runtime: 3,
+          runtime: 4,
           nativeTools: true,
+          artifactTools: true,
           adapter: mode,
         },
         signal,

@@ -248,7 +248,10 @@ export async function codexText({
         let result;
         try {
           const args = JSON.stringify(params.arguments);
-          if (typeof args !== 'string' || Buffer.byteLength(args) > 4096) throw Error();
+          const limit = params.tool === 'artifact_create' ? 600000 : 4096;
+          if (typeof args !== 'string' || Buffer.byteLength(args) > limit) {
+            throw Error('工具参数超过大小限制。');
+          }
           const [receipt, ...extra] = await executor.execute([
             { id: params.callId, name: params.tool, arguments: args },
           ]);

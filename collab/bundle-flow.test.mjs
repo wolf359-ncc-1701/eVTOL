@@ -98,7 +98,7 @@ for (const [outcome, label] of [
   ['retry-format', 'does not publish the first draft after a malformed retry'],
 ])
   test('Hydrogen after a workspace read ' + label, () =>
-    fixture(
+    legacyFixture(
       async ({ call, token, calls, base }) => {
         const upload = await fetch(base + '/api/files?thread=general&name=notes.txt', {
           method: 'POST',
@@ -203,7 +203,11 @@ test('only displayable Codex items reach chat; partial private markup is withhel
   assert.equal(publicAnswer('example: `<think>`'), 'example: `<think>`');
 });
 
-async function fixture(run, { real = false, answer, router, legacy = !real } = {}) {
+function legacyFixture(run, options) {
+  return fixture(run, { ...options, legacy: true });
+}
+
+async function fixture(run, { real = false, answer, router, legacy = false } = {}) {
   const temp = await mkdtemp(join(tmpdir(), 'room-bundle-')),
     calls = [];
   const mock = http
@@ -316,7 +320,7 @@ async function fixture(run, { real = false, answer, router, legacy = !real } = {
   }
 }
 test('one multipart composes request, plugin selection and original files, with independent file deletion and worker results', () =>
-  fixture(async ({ call, compose, token }) => {
+  legacyFixture(async ({ call, compose, token }) => {
     const worker = (
       await (
         await call('invite', token, { name: 'fixture-model', role: 'worker' })
@@ -401,7 +405,7 @@ test('one multipart composes request, plugin selection and original files, with 
     assert.equal((await state()).files.length, 0);
   }));
 test('local model receives a DOCX excerpt and secondary attachment in its Responses request', () =>
-  fixture(async ({ call, compose, calls }) => {
+  legacyFixture(async ({ call, compose, calls }) => {
     assert.equal((await compose('@hydrogen read', 'local')).status, 200);
     let s;
     for (let i = 0; i < 60; i++) {
@@ -494,7 +498,7 @@ for (const real of [false, true])
           if (real) assert.match(s.messages[1].text, /BRONZE-7394/i);
           else assert.match(calls[0].p.input, /BRONZE-7394/);
         },
-        { real },
+        { real, legacy: !real },
       ),
   );
 test('a task explicitly requiring an unconnected repository explains how to connect before model inference', () =>
@@ -517,7 +521,7 @@ test('a task explicitly requiring an unconnected repository explains how to conn
     assert.equal(calls.length, 0);
   }));
 test('ordinary member gets document delivery and actual activity SSE, plus a second model round reading a room file', () =>
-  fixture(
+  legacyFixture(
     async ({ call, token, calls, base }) => {
       const member = (
         await (await call('invite', token, { name: '小丰', role: 'member' })).json()
@@ -598,7 +602,7 @@ test('ordinary member gets document delivery and actual activity SSE, plus a sec
     },
   ));
 test('worker workspace tools stop at its live job and cannot read another discussion', () =>
-  fixture(async ({ call, token, base }) => {
+  legacyFixture(async ({ call, token, base }) => {
     const other = (await (await call('threads', token, { title: 'other' })).json()).id;
     const w = (
       await (await call('invite', token, { role: 'worker', name: 'scope-bot' })).json()
@@ -637,7 +641,7 @@ test('worker workspace tools stop at its live job and cannot read another discus
     assert.equal((await lookup(name)).status, 403);
   }));
 test('mixed tool output never produces an attachment, success, or follow-up', () =>
-  fixture(
+  legacyFixture(
     async ({ call, token, calls }) => {
       const { job } = await (
         await call('messages', token, {
@@ -661,7 +665,7 @@ test('mixed tool output never produces an attachment, success, or follow-up', ()
     { answer: () => '{"room_list":"repo"}PRIVATE-SYNTHETIC-TAIL' },
   ));
 test('old remote worker cannot publish a tool frame through the final-result API', () =>
-  fixture(async ({ call, token }) => {
+  legacyFixture(async ({ call, token }) => {
     const w = (
       await (await call('invite', token, { role: 'worker', name: 'old-model' })).json()
     ).token;
@@ -688,7 +692,7 @@ test('old remote worker cannot publish a tool frame through the final-result API
     );
   }));
 test('repaired Hydrogen request reads actual bytes then delivers only the final Word text', () =>
-  fixture(
+  legacyFixture(
     async ({ call, token, calls, base }) => {
       const u = await fetch(base + '/api/files?thread=general&name=notes.txt', {
         method: 'POST',
@@ -743,13 +747,14 @@ test('native worker handshake rejects old workers and enforces scoped correlated
           await call('invite', token, { name: 'native-scope', role: 'worker' })
         ).json()
       ).token;
-      const submit = async (nonce) =>
+      const submit = async (nonce, options) =>
         (
           await (
             await call('messages', token, {
               thread: 'general',
               text: '@native-scope inspect workspace',
               nonce,
+              options,
             })
           ).json()
         ).job;
@@ -760,16 +765,27 @@ test('native worker handshake rejects old workers and enforces scoped correlated
       const state = await (await call('state')).json();
       assert.equal(state.tasks.find((t) => t.id === old).status, 'failed');
       assert.match(state.messages.find((m) => m.taskId === old).text, /执行器版本过旧/);
-      const job = await submit('current-native-worker');
-      const task = await claim({
+      const readOnlyWorker = {
         runtime: 3,
         roomReader: 1,
         nativeTools: true,
         adapter: 'model',
-        capabilities: {},
+        capabilities: { modes: ['execute', 'plan'] },
+      };
+      await submit('read-only-cannot-execute');
+      assert.equal(await claim(readOnlyWorker), null);
+      const plan = await submit('read-only-plan', { mode: 'plan' });
+      assert.equal((await claim(readOnlyWorker)).id, plan);
+      assert.equal((await call('worker/artifact', worker, { id: plan })).status, 403);
+      await call('worker/finish', worker, { id: plan, text: '计划已就绪。' });
+      const job = await submit('current-native-worker');
+      const task = await claim({
+        ...readOnlyWorker,
+        runtime: 4,
+        artifactTools: true,
       });
       assert.equal(task.id, job);
-      assert.equal(task.runtime, 3);
+      assert.equal(task.runtime, 4);
       const read = (op, key, callId) =>
         call('worker/workspace', worker, { id: job, op, key, callId });
       assert.equal((await read('list', '', undefined)).status, 400);
@@ -791,8 +807,104 @@ test('native worker handshake rejects old workers and enforces scoped correlated
     { legacy: false },
   ));
 
+test('remote artifact accepts only the active worker and replays its verified receipt', () =>
+  fixture(
+    async ({ call, token }) => {
+      const invite = async (name) =>
+        (await (await call('invite', token, { name, role: 'worker' })).json()).token;
+      const worker = await invite('remote-writer');
+      const stranger = await invite('other-writer');
+      const submit = async (nonce, options) =>
+        (
+          await (
+            await call('messages', token, {
+              thread: 'general',
+              text: '@remote-writer 生成 Markdown 文档',
+              nonce,
+              options,
+            })
+          ).json()
+        ).job;
+      const claim = async () =>
+        (
+          await (
+            await call('worker/claim', worker, {
+              runtime: 4,
+              roomReader: 1,
+              nativeTools: true,
+              artifactTools: true,
+              adapter: 'model',
+              capabilities: { modes: ['execute', 'plan'] },
+            })
+          ).json()
+        ).task;
+      await claim();
+      const plan = await submit('artifact-plan', { mode: 'plan' });
+      assert.equal((await claim()).id, plan);
+      const payload = {
+        callId: 'document-1',
+        filename: 'report.md',
+        format: 'md',
+        content: '# Confirmed results',
+      };
+      const artifact = (who, id, data = payload) =>
+        call('worker/artifact', who, { id, ...data });
+      assert.equal((await artifact(worker, plan)).status, 403);
+      await call('worker/finish', worker, { id: plan, text: '计划已就绪。' });
+      const id = await submit('artifact-execute');
+      assert.equal((await claim()).id, id);
+      assert.equal((await artifact(stranger, id)).status, 403);
+      assert.equal(
+        (await artifact(worker, id, { ...payload, content: 'a'.repeat(2_000_000) }))
+          .status,
+        413,
+      );
+      await call('worker/pulse', worker, {
+        id,
+        events: [{ type: 'artifact', label: 'spoofed', fileId: 'fake' }],
+      });
+      const responses = await Promise.all([artifact(worker, id), artifact(worker, id)]);
+      assert.deepEqual(
+        responses.map((r) => r.status),
+        [200, 200],
+      );
+      const [receipt, replay] = await Promise.all(responses.map((r) => r.json()));
+      assert.equal(receipt.ok, true);
+      assert.ok(receipt.fileId);
+      assert.equal(receipt.filename, payload.filename);
+      assert.deepEqual(replay, receipt);
+      assert.equal(
+        (await artifact(worker, id, { ...payload, content: '# Changed' })).status,
+        409,
+      );
+      const active = await (await call('state')).json();
+      assert.equal(active.tasks.find((t) => t.id === id).status, 'running');
+      assert.equal(await (await call('files/' + receipt.fileId)).text(), payload.content);
+      await call('worker/finish', worker, { id, text: '交付完成。' });
+      assert.equal((await artifact(worker, id)).status, 403);
+      const noTool = await submit('artifact-without-tool');
+      assert.equal((await claim()).id, noTool);
+      await call('worker/finish', worker, { id: noTool, text: '# Chat result only' });
+      const state = await (await call('state')).json();
+      assert.equal(state.tasks.find((t) => t.id === id).status, 'done');
+      assert.deepEqual(
+        state.files.map((f) => f.id),
+        [receipt.fileId],
+      );
+      assert.equal(await (await call('files/' + receipt.fileId)).text(), payload.content);
+      const events = state.tasks
+        .find((t) => t.id === id)
+        .activity.filter((e) => e.type === 'artifact');
+      assert.deepEqual(
+        events.map((e) => [e.fileId, e.callId]),
+        [[receipt.fileId, payload.callId]],
+      );
+    },
+    { legacy: false },
+  ));
+
 test('worker downgrade fails a queued manual output limit and still accepts automatic tasks', () =>
-  fixture(async ({ call, token, calls }) => {
+  legacyFixture(async ({ call, token, calls }) => {
     const name = 'budget-worker';
     const worker = (await (await call('invite', token, { name, role: 'worker' })).json())
       .token;

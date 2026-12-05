@@ -59,7 +59,8 @@ test(
         await api(owner, 'invite', { name: 'synth', role: 'worker', member: 'Éve' })
       ).token;
       const capabilities = {
-        runtime: 3,
+        runtime: 4,
+        artifactTools: true,
         roomReader: 1,
         nativeTools: true,
         adapter: 'model',

@@ -1,3 +1,4 @@
+import { createTaskArtifact } from './artifact-receipts.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -352,6 +353,7 @@ export function finish(
   truncated = false,
   outputsToPublish = [],
   referenceIds = [],
+  { legacy = false } = {},
 ) {
   if (one('SELECT status FROM tasks WHERE id=?', t.id)?.status !== 'running') return;
   if (isControlOutput(text)) {
@@ -365,6 +367,20 @@ export function finish(
       ok = false;
       text = '模型未返回可显示的最终答复。';
     }
+  }
+  const previousFile = one(
+    `SELECT f.id FROM files f JOIN chat_attachments a ON f.id=a.file
+      JOIN messages m ON m.id=a.message JOIN room_message_meta r ON r.id=m.id
+      WHERE m.thread=? AND m.author=? AND r.replyTo=? AND r.withdrawn=0 LIMIT 1`,
+    t.thread,
+    t.agent,
+    t.source,
+  );
+  if (!ok && previousFile) {
+    ok = true;
+    truncated = true;
+    summary = '';
+    text = '【部分完成】已交付的附件仍可下载。后续处理未完成。\n\n' + text;
   }
   const events = [],
     profile = profileFor(t.agent, {
@@ -385,7 +401,7 @@ export function finish(
             upload({ name: t.agent }, t.thread, doc.name, doc.bytes, t.source, null),
         });
       for (const make of outputsToPublish) makeFile(make);
-      for (const format of deliveryFormats(effective)) {
+      for (const format of legacy ? deliveryFormats(effective) : []) {
         if (
           !one(
             "SELECT m.id FROM messages m JOIN room_message_meta r ON r.id=m.id WHERE m.author=? AND m.thread=? AND r.replyTo=? AND m.kind='file' AND m.text LIKE ?",
@@ -640,6 +656,7 @@ async function execute(t) {
     const answer = await runRoomSession({
       profile,
       ctx: scopedContext,
+      createArtifact: (args, callId) => createTaskArtifact(t, args, callId),
       scope,
       signal,
       formats,
@@ -664,7 +681,9 @@ async function execute(t) {
             if (!bytes || hash(bytes) !== digest) throw Error('产出文件已改变，未交付。');
             return { name, bytes };
           });
-    finish(t, answer, true, summary, truncated, deliver);
+    finish(t, answer, true, summary, truncated, deliver, [], {
+      legacy: !codex && process.env.COLLAB_LEGACY_TOOLS === '1',
+    });
   } catch (e) {
     const draft =
       !ctl.signal.aborted && isProviderStreamInterruption(e)
@@ -677,7 +696,7 @@ async function execute(t) {
     ) {
       finish(
         t,
-        '【回复未完成】模型响应传输中断。以下仅为已收到的正文片段，未生成交付文件。\n\n' +
+        '【回复未完成】模型响应传输中断。以下仅为已收到的正文片段。已登记的附件见文件卡。\n\n' +
           draft,
         true,
         '',
@@ -733,14 +752,25 @@ function lookupDelivery(t) {
   if (!deliveryQuestion(t.instruction) || t.parent) return false;
   const prior = previousTask(t);
   const valid =
-    prior?.status === 'done' &&
+    ['done', 'partial'].includes(prior?.status) &&
     one(
       "SELECT m.text FROM messages m LEFT JOIN room_message_meta r ON r.id=m.id WHERE m.thread=? AND m.author=? AND m.kind='result' AND m.nonce=? AND COALESCE(r.withdrawn,0)=0",
       t.thread,
       t.agent,
       'job:' + prior.id,
     );
-  const files =
+  const committed = prior
+    ? rows(
+        `SELECT f.id FROM task_artifact_receipts receipt
+     JOIN files f ON f.id=receipt.file
+     JOIN chat_attachments a ON a.file=f.id
+     JOIN room_message_meta meta ON meta.id=a.message
+     WHERE receipt.task=? AND f.thread=? AND meta.withdrawn=0 ORDER BY a.message`,
+        prior.id,
+        t.thread,
+      )
+    : [];
+  const historicalFiles =
     valid && !isControlOutput(valid.text)
       ? rows(
           `SELECT f.id FROM messages m JOIN room_message_meta r ON r.id=m.id
@@ -751,6 +781,9 @@ function lookupDelivery(t) {
           prior.source,
         )
       : [];
+  const files = Array.from(
+    new Set([...committed, ...historicalFiles].map((file) => file.id)),
+  );
   activity(t, { type: 'status', label: '已核对本对话中该成员的交付记录' });
   finish(
     t,
@@ -763,7 +796,7 @@ function lookupDelivery(t) {
     '',
     false,
     [],
-    files.map((f) => f.id),
+    files,
   );
   return true;
 }

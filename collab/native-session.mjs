@@ -81,7 +81,18 @@ function toolMessage(id, result) {
   };
 }
 
-export function createReadExecutor({ scope, profile, signal, emit = () => {} }) {
+export function createToolExecutor({
+  scope,
+  profile,
+  signal,
+  createArtifact,
+  emit = () => {},
+}) {
+  let writeQueue = Promise.resolve();
+  const canWriteArtifact =
+    typeof createArtifact === 'function' &&
+    profile.mode !== 'plan' &&
+    profile.permissions.includes('artifact.create');
   const receipts = new Map();
   const previousReads = new Map();
   let totalCalls = 0;
@@ -94,7 +105,58 @@ export function createReadExecutor({ scope, profile, signal, emit = () => {} }) 
     }
   }
 
+  if (canWriteArtifact) {
+    tools.push({
+      name: 'artifact_create',
+      description:
+        'Deliver a downloadable file to this room now. Put the complete document body in content, without chat introductions. A successful call returns the file ID.',
+      parameters: {
+        type: 'object',
+        properties: {
+          filename: {
+            type: 'string',
+            description: 'A basename ending in the selected extension.',
+          },
+          format: { type: 'string', enum: ['docx', 'md', 'csv', 'txt'] },
+          content: {
+            type: 'string',
+            description: 'Document body, Markdown for Word, or CSV rows.',
+          },
+        },
+        required: ['filename', 'format', 'content'],
+        additionalProperties: false,
+      },
+    });
+  }
+
+  async function writeArtifact(call) {
+    signal?.throwIfAborted();
+    try {
+      if (!canWriteArtifact) throw Error('计划模式不能交付文件。');
+      if (
+        typeof call.arguments !== 'string' ||
+        Buffer.byteLength(call.arguments) > 600000
+      ) {
+        throw Error('文件工具参数无效。');
+      }
+      const args = JSON.parse(call.arguments);
+      const receipt = await createArtifact(args, call.id);
+      return toolMessage(call.id, receipt);
+    } catch {
+      signal?.throwIfAborted();
+      return toolMessage(call.id, {
+        ok: false,
+        error: '文件未生成。请检查权限、文件名、格式、正文、重复名称和大小限制。',
+      });
+    }
+  }
+
   async function executeOne(call) {
+    if (call.name === 'artifact_create') {
+      const pending = writeQueue.then(() => writeArtifact(call));
+      writeQueue = pending.catch(() => {});
+      return pending;
+    }
     const operation = operations.get(call.name);
     if (!operation || !toolAccess(profile, 'workspace.' + operation)) {
       return toolMessage(call.id, { ok: false, error: '工具不可用。' });
@@ -231,3 +293,5 @@ export async function runNativeSession({
   }
   throw Error('智能体未在轮次预算内完成任务。');
 }
+
+export const createReadExecutor = createToolExecutor;

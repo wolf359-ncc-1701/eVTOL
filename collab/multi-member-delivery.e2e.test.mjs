@@ -105,32 +105,43 @@ function fixtureModel() {
         if (!message) return null;
         const result = JSON.parse(message.output ?? message.content);
         assert.equal(result.ok, true);
-        return result.text;
+        return result;
       };
-      const ledger = output('fixture-read');
-      const checksum = tag === 'neon' ? output('fixture-check') : null;
+      const ledger = output('fixture-read')?.text;
+      const checksum = tag === 'neon' ? output('fixture-check')?.text : null;
       const calls = [];
       if (!ledger) calls.push({ name: 'workspace_read', id: 'fixture-read' });
       if (tag === 'neon' && !checksum)
         calls.push({ name: 'workspace_check', id: 'fixture-check' });
-      const callOutput = calls.map(({ name, id }) => {
-        const args = JSON.stringify({ key: 'repo/ledger.txt' });
-        return responses
-          ? { type: 'function_call', call_id: id, name, arguments: args }
-          : { type: 'function', id, function: { name, arguments: args } };
-      });
       const capture = (prefix) =>
         [text, ledger]
           .join('\n')
           .match(new RegExp(tag + ' (' + prefix + '-[A-F0-9]{12})', 'i'))?.[1];
-      let answer;
-      if (!calls.length) {
+      if (!calls.length && !output('fixture-artifact')) {
         const markers = ['BOOK', 'ROOM', 'PART'].map(capture);
         assert.ok(markers.every(Boolean));
-        answer = [...markers, ...(checksum ? [JSON.parse(checksum).sha256] : [])].join(
-          '\n',
-        );
+        const content = [
+          ...markers,
+          ...(checksum ? [JSON.parse(checksum).sha256] : []),
+        ].join('\n');
+        calls.push({
+          name: 'artifact_create',
+          id: 'fixture-artifact',
+          args: {
+            filename: 'verified-' + tag + '.docx',
+            format: 'docx',
+            content,
+          },
+        });
       }
+      const callOutput = calls.map(({ name, id, args }) => {
+        assert.ok(body.tools.some((tool) => (tool.name ?? tool.function?.name) === name));
+        const encoded = JSON.stringify(args ?? { key: 'repo/ledger.txt' });
+        return responses
+          ? { type: 'function_call', call_id: id, name, arguments: encoded }
+          : { type: 'function', id, function: { name, arguments: encoded } };
+      });
+      const answer = '已核对资料并上传 Word 文档。';
       await pause(220);
       res.setHeader('Content-Type', 'application/json');
       const message = calls.length
@@ -443,9 +454,11 @@ test(
             agent +
             '。先实际调用 workspace_read 打开 repo/ledger.txt；即使摘录已有也要核实原文。再核对本讨论的 shared.txt 以及本条所附 current.txt。每份文件只抄写行首为 ' +
             agent +
-            ' 的一个编号。最终正文写三个完整编号，每行一个。由协作室导出 Word，不需要手动制作或编写程序。' +
+            ' 的一个编号。调用 artifact_create，filename 为 verified-' +
+            agent +
+            '.docx，format 为 docx，content 写三个完整编号，每行一个。收到工具回执后用自然语言确认已交付。' +
             (wantsCheck
-              ? '请同时用 workspace_check 核验 repo/ledger.txt 并在末行抄写 SHA-256。'
+              ? '请同时用 workspace_check 核验 repo/ledger.txt 并在文档的末行抄写 SHA-256。'
               : '');
           const options =
             live && agent === 'carbon'
@@ -547,6 +560,7 @@ test(
             assert.equal(task.thread, thread);
             assert.equal(task.source, id);
             assert.equal(reply.author, agent);
+            if (!live) assert.equal(reply.text, '已核对资料并上传 Word 文档。');
             assert.equal(s.messages.find((m) => m.id === id).fileIds.length, 1);
             assert.ok(
               watch.observed.has(job),
@@ -575,6 +589,7 @@ test(
               .map((m) => s.files.find((f) => f.id === m.fileId))
               .filter((f) => f && /\.docx$/i.test(f.name));
             assert.equal(fs.length, 1, 'one linked Word file');
+            assert.equal(fs[0].name, 'verified-' + agent + '.docx');
             const bytes = await req(who === a ? b : a, 'files/' + fs[0].id);
             assert.equal(bytes.status, 200);
             assert.match(bytes.headers.get('content-disposition'), /attachment/i);

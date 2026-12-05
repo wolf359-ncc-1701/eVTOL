@@ -1,6 +1,6 @@
-import { artifactHint, dispatchTool } from './agent-runtime.mjs';
+import { dispatchTool } from './agent-runtime.mjs';
 import { runLegacySession } from './legacy-tools.mjs';
-import { createReadExecutor, runNativeSession } from './native-session.mjs';
+import { createToolExecutor, runNativeSession } from './native-session.mjs';
 
 export function roomMessagesFor({ ctx, scope, profile, formats = [] }) {
   const rules = [
@@ -11,8 +11,10 @@ export function roomMessagesFor({ ctx, scope, profile, formats = [] }) {
   ];
   if (profile.mode === 'plan') {
     rules.push('Only draft a plan. Do not produce or modify files.');
-  } else if (formats.length) {
-    rules.push(artifactHint(formats));
+  } else {
+    rules.push(
+      'When the user requests a deliverable file, call artifact_create with the complete body. Call it once per file. Only claim delivery after a successful receipt. If no file was requested, answer normally.',
+    );
   }
 
   const initial = [{ role: 'system', content: rules.join('\n') }];
@@ -52,6 +54,7 @@ export async function runRoomSession({
   generateCodex,
   generateNative,
   generateLegacy,
+  createArtifact,
   legacy = false,
 }) {
   if (legacy) {
@@ -76,11 +79,17 @@ export async function runRoomSession({
       tool: 'native.execute',
       origin: 'host',
       emit,
-      invoke: () => generateNative(prompt),
+      invoke: () =>
+        generateNative(
+          prompt.replace(
+            /When the user requests a deliverable file[^\n]+/,
+            'Place requested deliverables in the approved outputs directory.',
+          ),
+        ),
     });
   }
 
-  const executor = createReadExecutor({ scope, signal, profile, emit });
+  const executor = createToolExecutor({ scope, signal, profile, emit, createArtifact });
   if (generateCodex) {
     emit({ type: 'model.start', label: '正在请求 Codex 模型', outcome: 'running' });
     return generateCodex({ prompt, executor });

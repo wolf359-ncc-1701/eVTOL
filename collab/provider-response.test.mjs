@@ -629,7 +629,7 @@ for (const enabled of [false, true])
           return json({
             task: {
               id: 'task',
-              runtime: 3,
+              runtime: 4,
               instruction: '审阅',
               attachmentContext: '已选正文',
               files: [
@@ -727,7 +727,7 @@ test('worker keeps room and provider credentials separate and bounds the complet
       return json({
         task: {
           id: 'task',
-          runtime: 3,
+          runtime: 4,
           options: { mode: 'plan', maxOutputTokens: 8192 },
           instruction: '任务',
           attachmentContext: '选定的文档摘录',
@@ -765,7 +765,8 @@ test('worker keeps room and provider credentials separate and bounds the complet
   const content = request.input.findLast((message) => message.role === 'user').content;
   assert.deepEqual(readFiles, ['/api/worker/files/task/image']);
   assert.match(content[0].text, /选定的文档摘录/);
-  assert.equal(claim.runtime, 3);
+  assert.equal(claim.runtime, 4);
+  assert.equal(claim.artifactTools, true);
   assert.equal(claim.nativeTools, true);
   assert.equal(claim.capabilities.outputLimit, true);
   assert.equal(request.max_output_tokens, 8192);
@@ -775,6 +776,86 @@ test('worker keeps room and provider credentials separate and bounds the complet
   assert.ok(finish.text.length);
   assert.equal(finish.reasoningSummary, '界'.repeat(8000));
 });
+test('worker submits a native artifact to the room before using its receipt', async (t) => {
+  const args = { filename: 'report.md', format: 'md', content: '# Results' };
+  const receipt = { ok: true, fileId: 'room-file-id', filename: 'report.md' };
+  let artifact, finish;
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    const route = new URL(url).pathname;
+    if (route.endsWith('/models')) return json({ data: [] });
+    const body = JSON.parse(opts.body);
+    if (route.endsWith('/claim')) {
+      assert.equal(body.runtime, 4);
+      assert.equal(body.artifactTools, true);
+      return json({
+        task: {
+          id: 'task',
+          runtime: 4,
+          formats: ['md'],
+          instruction: '生成 Markdown 文档',
+        },
+      });
+    }
+    if (route.endsWith('/pulse')) {
+      assert.ok(
+        (body.events || []).every((event) =>
+          ['model.start', 'commentary'].includes(event.type),
+        ),
+      );
+      return json({ status: 'running' });
+    }
+    if (route.endsWith('/artifact')) {
+      artifact = body;
+      return json(receipt);
+    }
+    if (route.endsWith('/completions')) {
+      assert.ok(body.tools.some((tool) => tool.function.name === 'artifact_create'));
+      const output = body.messages.find((message) => message.role === 'tool');
+      if (output) {
+        assert.equal(output.tool_call_id, 'write-1');
+        assert.deepEqual(JSON.parse(output.content), receipt);
+        return json(chatReply('stop', '交付完成。'));
+      }
+      return json({
+        model: 'test-model',
+        choices: [
+          {
+            finish_reason: 'tool_calls',
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: 'write-1',
+                  type: 'function',
+                  function: { name: 'artifact_create', arguments: JSON.stringify(args) },
+                },
+              ],
+            },
+          },
+        ],
+      });
+    }
+    if (route.endsWith('/finish')) {
+      finish = body;
+      return json({ ok: true });
+    }
+    throw Error('unexpected route');
+  });
+  await work({
+    room: 'https://room.invalid',
+    token: 'room-key',
+    base: 'https://provider.invalid',
+    model: 'test-model',
+    once: true,
+    signal: new AbortController().signal,
+    log: () => {},
+  });
+  assert.deepEqual(artifact, { id: 'task', callId: 'write-1', ...args });
+  assert.equal(finish.ok, true);
+  assert.equal(finish.text, '交付完成。');
+});
+
 test('extracted worker ZIP starts with all its local modules and contains no user files', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'worker-kit-test-'));
   try {

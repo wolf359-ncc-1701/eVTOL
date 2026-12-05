@@ -19,6 +19,7 @@ import {
 import {
   artifactHint,
   dispatchTool,
+  toolAccess,
   workspaceOperation,
   profileFor,
 } from './agent-runtime.mjs';
@@ -60,9 +61,14 @@ import {
   streamMedia,
 } from './attachments.mjs';
 import { parseCompletedResponse } from './provider-response.mjs';
+import { createTaskArtifact } from './artifact-receipts.mjs';
 
 const port = Number(process.env.PORT || 8787);
 const allowLegacyTools = process.env.COLLAB_LEGACY_TOOLS === '1';
+const maximumWorkerArtifactBytes = 256 * 1024;
+const maximumWorkerArtifactEnvelope = 6 * maximumWorkerArtifactBytes + 4096;
+const validToolCallId = (id) =>
+  typeof id === 'string' && /^[A-Za-z0-9_.:-]{1,256}$/.test(id);
 const workerScopes = new Map();
 setInterval(() => {
   for (const [id] of workerScopes)
@@ -86,9 +92,9 @@ async function body(req, limit = 100000) {
   }
   return Buffer.concat(chunks);
 }
-async function json(req) {
+async function json(req, limit) {
   try {
-    return JSON.parse((await body(req)).toString());
+    return JSON.parse((await body(req, limit)).toString());
   } catch (e) {
     if (e.status) throw e;
     bad(400, 'JSON 格式错误');
@@ -265,6 +271,8 @@ async function handle(req, res) {
         structured = false,
         native = false,
         nativeTools = false,
+        artifactTools = false,
+        legacy = false,
         outputLimit = false;
       if (raw.length) {
         let packet;
@@ -282,16 +290,23 @@ async function handle(req, res) {
           });
           reported = true;
           reader = packet.roomReader === 1;
-          nativeTools = reader && packet.runtime === 3 && packet.nativeTools === true;
+          nativeTools =
+            reader && [3, 4].includes(packet.runtime) && packet.nativeTools === true;
+          artifactTools =
+            nativeTools && packet.runtime === 4 && packet.artifactTools === true;
           structured = nativeTools || packet.runtime === 2;
         }
+        legacy =
+          allowLegacyTools && (packet?.runtime === 2 || packet?.runtime === undefined);
       }
+      if (!raw.length) legacy = allowLegacyTools;
       if (!reported) run('DELETE FROM worker_capabilities WHERE name=?', me.name);
       const t = claim(me.name);
       if (!t) return reply(res, { task: null });
       const options = storedOptions(t.id);
       if (
-        (!nativeTools && !allowLegacyTools) ||
+        (!nativeTools && !legacy) ||
+        (nativeTools && !artifactTools && options.mode !== 'plan') ||
         (!reported && Object.keys(options).length) ||
         (options.maxOutputTokens !== undefined && !outputLimit)
       ) {
@@ -315,7 +330,10 @@ async function handle(req, res) {
           scope,
           profile,
           nativeTools,
-          reads: 0,
+          artifactTools,
+          legacy,
+          calls: 0,
+          artifactCalls: new Set(),
           events: 0,
           grantIds: new Set(packet.files.map((f) => f.id)),
         });
@@ -331,11 +349,11 @@ async function handle(req, res) {
             thread: t.thread,
             agent: t.agent,
             formats,
-            runtime: nativeTools ? 3 : 2,
+            runtime: artifactTools ? 4 : nativeTools ? 3 : 2,
             options,
             ...packet,
             workspaceContext: scope.overview,
-            ...(!nativeTools ? { legacyTools: true } : {}),
+            ...(legacy ? { legacyTools: true } : {}),
           },
         });
       } catch (e) {
@@ -359,12 +377,8 @@ async function handle(req, res) {
         (v.offset != null && (!Number.isSafeInteger(v.offset) || v.offset < 0))
       )
         bad(400, '无效的工作区请求');
-      if (
-        s.nativeTools &&
-        (typeof v.callId !== 'string' || !/^[A-Za-z0-9_.:-]{1,256}$/.test(v.callId))
-      )
-        bad(400, '无效的工具调用编号');
-      if (++s.reads > (s.nativeTools ? 24 : 8)) bad(429, '本次工作区读取次数已满');
+      if (s.nativeTools && !validToolCallId(v.callId)) bad(400, '无效的工具调用编号');
+      if (++s.calls > (s.nativeTools ? 24 : 8)) bad(429, '本次工作区读取次数已满');
       let output;
       try {
         output = await dispatchTool({
@@ -381,6 +395,43 @@ async function handle(req, res) {
       if (one('SELECT status FROM tasks WHERE id=?', t.id)?.status !== 'running')
         bad(403, '任务已结束');
       return reply(res, { text: String(output).slice(0, 10000) });
+    }
+    if (post && p === '/api/worker/artifact') {
+      if (Number(req.headers['content-length']) > maximumWorkerArtifactEnvelope) {
+        res.setHeader('Connection', 'close');
+        bad(413, '内容过大');
+      }
+      const v = await json(req, maximumWorkerArtifactEnvelope);
+      const t = one(
+        "SELECT * FROM tasks WHERE id=? AND agent=? AND status='running'",
+        String(v?.id),
+        me.name,
+      );
+      const s = t && workerScopes.get(t.id);
+      if (!s?.artifactTools || !toolAccess(s.profile, 'artifact.create', 'host'))
+        bad(403, '仅可为自己正在执行且获授权的任务创建文件');
+      const { callId, filename, format, content } = v;
+      if (
+        !validToolCallId(callId) ||
+        typeof filename !== 'string' ||
+        filename.length > 100 ||
+        !['md', 'docx', 'csv', 'txt'].includes(format) ||
+        typeof content !== 'string' ||
+        !content.trim()
+      )
+        bad(400, '无效的交付文件请求');
+      if (Buffer.byteLength(content) > maximumWorkerArtifactBytes) bad(413, '内容过大');
+      if (!s.artifactCalls.has(callId)) {
+        if (++s.calls > 24) bad(429, '本次工具调用次数已满');
+        s.artifactCalls.add(callId);
+      }
+      let receipt;
+      try {
+        receipt = createTaskArtifact(t, { filename, format, content }, callId);
+      } catch (error) {
+        bad([409, 410].includes(error.status) ? error.status : 400, '无法生成交付文件');
+      }
+      return reply(res, receipt);
     }
     const workerFile = p.match(/^\/api\/worker\/files\/([\w-]+)\/([\w-]+)$/);
     if (!post && workerFile) {
@@ -491,7 +542,9 @@ async function handle(req, res) {
           bad(400, '思考摘要过长或格式无效');
         if (out?.usage || v.usage) saveUsage(t, out?.usage || v.usage);
         try {
-          finish(t, result, v.ok !== false, summary, v.truncated === true);
+          finish(t, result, v.ok !== false, summary, v.truncated === true, [], [], {
+            legacy: workerScopes.get(t.id)?.legacy === true,
+          });
         } catch {
           finish(t, '文件交付未完成，请检查生成的正文。', false);
         }
