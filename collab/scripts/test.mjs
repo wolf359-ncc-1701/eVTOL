@@ -1,3 +1,4 @@
+import { routerAgents, defaultModelFor } from '../src/runtime/agent-runtime.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { access, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
@@ -209,11 +210,12 @@ async function routerForRelease() {
     if (!response.ok) throw Error();
     const modelList = await response.json();
     const ids = new Set(modelList.data.map((item) => item.id));
-    if (!['hydrogen', 'neon', 'carbon'].every((model) => ids.has('gemini-4-' + model)))
-      throw Error();
+    if (!routerAgents.every((agent) => ids.has(defaultModelFor(agent)))) throw Error();
   } catch {
     throw Error(
-      'The configured local router at 127.0.0.1:8045 must list Hydrogen, Neon and Carbon.',
+      'The local router must list every configured built-in router model: ' +
+        routerAgents.map(defaultModelFor).join(', ') +
+        '.',
     );
   }
   return { LOCAL_ROUTER_API_KEY: key, LOCAL_ROUTER_BASE_URL: router };

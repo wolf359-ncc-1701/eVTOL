@@ -316,8 +316,7 @@ export async function gemini(agent, prompt, signal, settings = {}) {
     cfg.base_url ||
     'http://127.0.0.1:8045';
   const key = settings.key || process.env.LOCAL_ROUTER_API_KEY || cfg.api_key;
-  // The installed 8045 proxy accepts Responses but currently ignores text input on that route.
-  // Choose its proven wire in advance. Never retry a successful generation on a different wire.
+  // Pick the local router wire before generation. An explicit override is always honored.
   const here = ['http://127.0.0.1:8045', 'http://localhost:8045'].includes(
     new URL(base).origin,
   );
@@ -335,7 +334,7 @@ export async function gemini(agent, prompt, signal, settings = {}) {
     signal,
     ...opts,
     maxOutputTokens,
-    model: settings.model || 'gemini-4-' + agent,
+    model: settings.model || profileFor(agent).model,
     wire: settings.wire || process.env.LOCAL_ROUTER_WIRE || (here ? 'chat' : 'auto'),
   };
   try {

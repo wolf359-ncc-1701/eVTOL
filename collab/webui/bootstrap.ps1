@@ -1,5 +1,10 @@
 param([string]$Runtime = 'E:\TAN-HELI-OpenWebUI')
 $ErrorActionPreference = 'Stop'
+$registryScript = Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts\list-router-agents.mjs'
+$registryJson = & node $registryScript
+if ($LASTEXITCODE -ne 0) { throw 'Cannot read the built-in router registry.' }
+$routerModels = @($registryJson | ConvertFrom-Json)
+if (!$routerModels.Count) { throw 'No built-in router models are configured.' }
 $base = 'http://127.0.0.1:8788'
 $listener = @(Get-NetTCPConnection -State Listen -LocalPort 8788)
 if ($listener.Count -ne 1 -or $listener[0].LocalAddress -ne '127.0.0.1') { throw 'Expected one IPv4 loopback listener.' }
@@ -21,9 +26,18 @@ if (!$channel) {
     $channel = PostLocal '/api/v1/channels/create' @{name='tan-heli'; is_private=$true; type='group'; access_grants=@(); description='Private project discussion'; user_ids=@()} $headers
 }
 $models = Invoke-RestMethod "$base/api/v1/models/all" -Headers $headers
-foreach ($pair in @(@('project-gemini','Neon'),@('project-carbon','Carbon'),@('project-hydrogen','Hydrogen'))) {
-    if (!($models | Where-Object { $_.id -eq $pair[0] })) {
-        $null = PostLocal '/api/v1/models/create' @{id=$pair[0]; base_model_id=('gemini-4-'+$pair[1].ToLower()); name=$pair[1]; meta=@{description=('Gemini 4 ' + $pair[1] + ' via local router')}; params=@{}; access_grants=@()} $headers
+foreach ($model in $routerModels) {
+    $alias = if ($model.agent -eq 'neon') { 'project-gemini' } else { 'project-' + $model.agent }
+    $name = [Globalization.CultureInfo]::InvariantCulture.TextInfo.ToTitleCase($model.agent)
+    if (!($models | Where-Object { $_.id -eq $alias })) {
+        $null = PostLocal '/api/v1/models/create' @{
+            id = $alias
+            base_model_id = $model.id
+            name = $name
+            meta = @{ description = "$name via local router" }
+            params = @{}
+            access_grants = @()
+        } $headers
     }
 }
 $visible = (Invoke-RestMethod "$base/api/models" -Headers $headers).data.id

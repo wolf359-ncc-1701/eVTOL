@@ -3,6 +3,12 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import {
+  defaultModelFor,
+  routerAgentForModel,
+  routerAgents,
+  routerModelsFor,
+} from '../runtime/agent-runtime.mjs';
 const execute = promisify(execFile);
 const home = () => process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const levels = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
@@ -141,7 +147,7 @@ export async function modelCatalog(base, key) {
     chunks.push(c);
   }
   return (JSON.parse(Buffer.concat(chunks).toString('utf8')).data || [])
-    .filter((x) => validModel(x.id))
+    .filter((x) => validModel(x?.id))
     .slice(0, 4096);
 }
 export function catalogModel(id, rows) {
@@ -173,26 +179,39 @@ async function localModels() {
 }
 export async function getCapabilities(agent) {
   if (agent === 'codex') return cached('codex', codexCaps);
-  if (!['neon', 'hydrogen', 'carbon'].includes(agent)) return empty();
-  const rows = await cached('router', localModels),
-    base = 'gemini-4-' + agent;
-  const models = rows
-    .filter(
-      (x) =>
-        /^gemini-4-(?:neon|hydrogen|carbon)(?:-|$)/.test(x.id) &&
-        !levels.some((e) => x.id.endsWith('-' + e)),
-    )
-    .map((x) => catalogModel(x.id, rows));
-  models.sort((a, b) => Number(b.id === base) - Number(a.id === base));
+  if (!routerAgents.includes(agent)) return empty();
+  const rows = await cached('router', localModels);
+  const base = defaultModelFor(agent);
+  const models = rows.some((row) => row.id === base)
+    ? routerModelsFor(agent)
+        .filter((id) => rows.some((row) => row.id === id))
+        .map((id) => {
+          const model = catalogModel(id, rows);
+          return {
+            ...model,
+            efforts: model.efforts.filter((effort) =>
+              routerAgentForModel(id + '-' + effort),
+            ),
+          };
+        })
+    : [];
   return { ...empty(), models, outputLimit: true };
 }
 export function routerModel(model, effort) {
-  const id = ['neon', 'hydrogen', 'carbon'].includes(model) ? 'gemini-4-' + model : model;
+  const id = defaultModelFor(model) ?? model;
   if (!validModel(id)) throw Error('模型名称无效。');
+  const owner = routerAgentForModel(id);
+  if (!owner || !localRows.some((row) => row.id === id))
+    throw Error('路由未公布该模型。');
   if (!effort || effort === 'default') return id;
-  if (!levels.includes(effort) || !localRows.some((r) => r.id === id + '-' + effort))
+  const target = id + '-' + effort;
+  if (
+    id !== defaultModelFor(owner) ||
+    routerAgentForModel(target) !== owner ||
+    !localRows.some((row) => row.id === target)
+  )
     throw Error('路由未公布该思考级别。');
-  return id + '-' + effort;
+  return target;
 }
 export function validateOptions(options = {}, caps) {
   const mode = options.mode || 'execute',

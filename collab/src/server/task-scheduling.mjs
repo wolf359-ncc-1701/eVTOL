@@ -1,3 +1,4 @@
+import { routerAgents } from '../runtime/agent-runtime.mjs';
 import { db, one, run } from './store.mjs';
 import { connectingRepo } from './repository.mjs';
 
@@ -15,7 +16,7 @@ function accessFor(task) {
       JSON.parse(options?.options || '{}').mode !== 'plan';
     return writing ? 'exclusive' : 'shared';
   }
-  if (['hydrogen', 'neon', 'carbon'].includes(task.agent)) return 'shared';
+  if (routerAgents.includes(task.agent)) return 'shared';
   const caps = one(
     'SELECT capabilities FROM worker_capabilities WHERE name=?',
     task.agent,

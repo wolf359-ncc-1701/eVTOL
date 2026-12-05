@@ -33,11 +33,13 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   const copies=path.join(dir,'backups');fs.mkdirSync(copies,{recursive:true});
   await backup(db,path.join(copies,'room-before-'+new Date().toISOString().replace(/[:.]/g,'-')+'.sqlite'));
   db.exec('PRAGMA busy_timeout=300');
+  const { builtinAgents } = await import('./src/runtime/agent-runtime.mjs');
+  const placeholders = builtinAgents.map(() => '?').join(',');
   const end=Date.now()+600000;
   for(;;){
     if(Date.now()>end)throw Error('Room remained busy. The original server is still running.');
     try {db.exec('BEGIN IMMEDIATE');} catch(e){if(/busy|locked/i.test(e.message)){await pause(400);continue;}throw e;}
-    const active=db.prepare("SELECT count(*) n FROM tasks WHERE status='running' OR (status='queued' AND agent IN ('codex','neon','carbon','hydrogen'))").get().n;
+    const active=db.prepare(`SELECT count(*) n FROM tasks WHERE status='running' OR (status='queued' AND agent IN (${placeholders}))`).get(...builtinAgents).n;
     if(!active){try{process.kill(Number(process.argv[2]));}finally{db.exec('ROLLBACK');}break;}
     db.exec('ROLLBACK');await pause(1500);
   }

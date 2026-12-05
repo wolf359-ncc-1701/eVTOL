@@ -4,21 +4,52 @@ import { publicAnswer } from '../providers/public-answer.mjs';
 // Portable policy shared by the host and the downloadable worker. A model can request
 // only a directory lookup, search or read; the host binds every operation to its task.
 const reads = ['workspace.list', 'workspace.search', 'workspace.read', 'workspace.check'];
+const geminiEfforts = [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+];
+const claudeEfforts = ['low', 'medium', 'high'];
 const builtins = {
   neon: {
     adapter: 'router',
     model: 'gemini-4-neon',
+    group: 'gemini',
+    efforts: geminiEfforts,
     persona: '项目协作者，清楚解释依据与结论。',
   },
   hydrogen: {
     adapter: 'router',
     model: 'gemini-4-hydrogen',
+    group: 'gemini',
+    efforts: geminiEfforts,
     persona: '项目协作者，核对资料并说明发现。',
   },
   carbon: {
     adapter: 'router',
     model: 'gemini-4-carbon',
+    group: 'gemini',
+    efforts: geminiEfforts,
     persona: '项目协作者，整理分析与交付成果。',
+  },
+  opus: {
+    adapter: 'router',
+    model: 'claude-opus-5-5',
+    group: 'opus',
+    efforts: claudeEfforts,
+    persona: '项目协作者，整理分析与交付成果。',
+  },
+  sonnet: {
+    adapter: 'router',
+    model: 'claude-sonnet-5-5',
+    group: 'sonnet',
+    efforts: claudeEfforts,
+    persona: '项目协作者，核对资料并说明发现。',
   },
   codex: {
     adapter: 'codex',
@@ -26,9 +57,30 @@ const builtins = {
     persona: '项目工程协作者，在批准的工作区内处理任务。',
   },
 };
-export const routerAgents = Object.keys(builtins).filter(
-  (k) => builtins[k].adapter === 'router',
+export const builtinAgents = Object.freeze(Object.keys(builtins));
+export const routerAgents = Object.freeze(
+  builtinAgents.filter((agent) => builtins[agent].adapter === 'router'),
 );
+export const defaultModelFor = (agent) =>
+  Object.hasOwn(builtins, agent) ? builtins[agent].model : undefined;
+const routerModelOwners = new Map();
+for (const agent of routerAgents) {
+  const { model, efforts } = builtins[agent];
+  routerModelOwners.set(model, agent);
+  for (const effort of efforts) routerModelOwners.set(model + '-' + effort, agent);
+}
+export const routerAgentForModel = (id) => routerModelOwners.get(id);
+export function routerModelsFor(agent) {
+  if (!routerAgents.includes(agent)) return [];
+  return [
+    defaultModelFor(agent),
+    ...routerAgents
+      .filter(
+        (other) => other !== agent && builtins[other].group === builtins[agent].group,
+      )
+      .map(defaultModelFor),
+  ];
+}
 export function profileFor(
   name,
   {
@@ -52,7 +104,8 @@ export function profileFor(
   if (!base) throw Error('未知执行器配置。');
   return Object.freeze({
     name,
-    ...base,
+    adapter: base.adapter,
+    persona: base.persona,
     model: model || base.model,
     mode,
     permissions: Object.freeze([

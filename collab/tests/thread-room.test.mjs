@@ -97,12 +97,11 @@ test('personal state, role checks, monotone read marks and legacy baseline', () 
 });
 
 test('member presence and explicit worker ownership, unassigned workers are never guessed', () => {
-  assert.deepEqual(roomMembers().find((x) => x.role === 'owner').agents, [
-    'codex',
-    'neon',
-    'hydrogen',
-    'carbon',
-  ]);
+  const builtins = roomMembers().find((person) => person.role === 'owner').agents;
+  assert.deepEqual(
+    new Set(builtins),
+    new Set(['codex', 'neon', 'hydrogen', 'carbon', 'opus', 'sonnet']),
+  );
   assert.ok(!roomMembers().some((p) => p.agents.includes('station')));
   touchMember('aLiCe');
   assert.ok(roomMembers().find((x) => x.name === 'Alice').online);

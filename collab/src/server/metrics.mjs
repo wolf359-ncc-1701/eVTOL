@@ -1,3 +1,8 @@
+import {
+  defaultModelFor,
+  routerAgents,
+  routerAgentForModel,
+} from '../runtime/agent-runtime.mjs';
 import { spawn } from 'node:child_process';
 import { realpath, access } from 'node:fs/promises';
 import path from 'node:path';
@@ -11,7 +16,8 @@ const safeAgent = (x) =>
   typeof x === 'string' && /^[\p{L}\p{N}_-]{1,48}$/u.test(x) ? x : null;
 const safeModel = (x) =>
   typeof x === 'string' &&
-  /^(?:gemini-|gpt-|o[1-9]|codex|project-codex)[a-z0-9._-]{0,70}$/i.test(x)
+  (routerAgentForModel(x) ||
+    /^(?:gemini-|gpt-|o[1-9]|codex|project-codex)[a-z0-9._-]{0,70}$/i.test(x))
     ? x
     : null;
 function iso(x) {
@@ -241,8 +247,7 @@ function contextView(agent, usage, caps) {
   const a = safeAgent(agent) || safeAgent(usage?.agent);
   const u = usage && (!a || !usage.agent || a === usage.agent) ? usage : {};
   const model =
-    safeModel(u.model) ||
-    (a && ['neon', 'hydrogen', 'carbon'].includes(a) ? 'gemini-4-' + a : null);
+    safeModel(u.model) || (routerAgents.includes(a) ? defaultModelFor(a) : null);
   const base = model?.replace(/-(?:low|medium|high|xhigh)$/, '');
   const window = count(u.contextWindow) || caps[model] || caps[base] || null;
   const reported = count(u.contextTokens),
@@ -300,7 +305,8 @@ export function createMetricsReader({
       !(count(usage?.contextWindow) > 0) &&
       !!(
         String(usage?.model || '').startsWith('gemini-') ||
-        ['neon', 'carbon', 'hydrogen'].includes(agent || usage?.agent)
+        routerAgentForModel(usage?.model) ||
+        routerAgents.includes(agent || usage?.agent)
       );
     const [c, ag, publicCaps] = await Promise.all([
       privileged

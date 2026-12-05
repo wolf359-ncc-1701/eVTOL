@@ -4,14 +4,11 @@
 
 首次配置会创建一个名为 `tan-heli` 的私有群组频道。可以从侧栏进入频道，在消息中键入 `@`，从提示列表选择模型。管理员可以添加用户并邀请他们加入。新用户自行注册默认关闭。本服务只监听 `127.0.0.1`，其他设备无法直接使用这个地址。
 
-| 模型 | 来源 |
-| --- | --- |
-| Neon | 本地模型路由的 `gemini-4-neon` |
-| Carbon | 本地模型路由的 `gemini-4-carbon` |
-| Hydrogen | 本地模型路由的 `gemini-4-hydrogen` |
-| project-codex | 协作室在 8787 提供的接口。需要宿主在协作室审批。 |
+本地路由模型跟随协作室的内建登记表，目前包含 Neon、Hydrogen、Carbon、Opus 和 Sonnet。在 `collab/` 目录运行 `node scripts/list-router-agents.mjs` 可查看模型 ID。启动脚本和配置脚本都通过 `PATH` 中的 Node.js 读取这份清单。配置脚本创建对应的 `project-*` 别名，Neon 保留原有的 `project-gemini` 别名。
 
-两套界面各自保存聊天记录。通过 Open WebUI 调用 `project-codex` 会在协作室生成待审批任务。普通 Gemini 聊天不会同步到协作室。
+`project-codex` 由协作室在 8787 提供，需要宿主在协作室审批。
+
+两套界面各自保存聊天记录。通过 Open WebUI 调用 `project-codex` 会在协作室生成待审批任务。直接发给本地路由模型的聊天记录保存在 Open WebUI。
 
 ## 本机配置
 

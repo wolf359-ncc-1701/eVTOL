@@ -18,6 +18,7 @@ import {
   pump,
 } from '../runtime/jobs.mjs';
 import {
+  builtinAgents,
   artifactHint,
   dispatchTool,
   toolAccess,
@@ -200,6 +201,8 @@ async function handle(req, res) {
     return bridgeChat(req, res, me, json);
   }
   if (me.role === 'worker') {
+    if (builtinAgents.includes(me.name.toLowerCase()))
+      bad(403, 'Built-in agents cannot use worker credentials.');
     if (!p.startsWith('/api/worker/')) bad(403, '执行器凭据只可领取其任务');
     run('UPDATE persons SET seen=? WHERE name=?', Date.now(), me.name);
     if (post && p === '/api/worker/claim') {
@@ -638,7 +641,7 @@ async function handle(req, res) {
       members: roomMembers(),
       threads: roomThreads(me),
       agents: [
-        ...[...models, 'codex'].map((name) => ({ name, online: null })),
+        ...builtinAgents.map((name) => ({ name, online: null })),
         ...rows("SELECT name,seen FROM persons WHERE role='worker'").map((x) => ({
           name: x.name,
           online: Date.now() - x.seen < 30000,
@@ -889,7 +892,8 @@ http
   .listen(port, '127.0.0.1', () => {
     // A failed second launch must never interrupt the active room. Remote workers can reconnect.
     run(
-      "UPDATE tasks SET status='interrupted' WHERE status='running' AND agent IN ('codex','neon','hydrogen','carbon')",
+      `UPDATE tasks SET status='interrupted' WHERE status='running' AND agent IN (${builtinAgents.map(() => '?').join(',')})`,
+      ...builtinAgents,
     );
     console.log(
       'Project room ' + release.version + ' listening on loopback port ' + port,

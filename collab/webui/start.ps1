@@ -1,5 +1,11 @@
 param([string]$Runtime = 'E:\TAN-HELI-OpenWebUI')
 $ErrorActionPreference = 'Stop'
+$registryScript = Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts\list-router-agents.mjs'
+$registryJson = & node $registryScript
+if ($LASTEXITCODE -ne 0) { throw 'Cannot read the built-in router registry.' }
+$routerModels = @($registryJson | ConvertFrom-Json)
+if (!$routerModels.Count) { throw 'No built-in router models are configured.' }
+$apiConfigs = @{ '0' = @{ enable = $true; model_ids = @($routerModels | ForEach-Object { $_.id }) } }
 $service = Join-Path $Runtime 'venv\Scripts\open-webui.exe'
 if (!(Test-Path -LiteralPath $service)) { throw 'Open WebUI is missing. Run install.ps1 first.' }
 $existing = Get-NetTCPConnection -State Listen -LocalPort 8788 -ErrorAction SilentlyContinue
@@ -45,8 +51,7 @@ $settings = @{
     'ENABLE_OPENAI_API' = 'true'
     'OPENAI_API_BASE_URLS' = 'http://127.0.0.1:8045/v1'
     'OPENAI_API_KEYS' = $router.api_key
-    'OPENAI_API_CONFIGS' = '{"0":{"enable":true,"model_ids":["gemini-4-neon","gemini-4-carbon","gemini-4-hydrogen"]}}'
-    'DEFAULT_MODELS' = 'gemini-4-neon'
+    'DEFAULT_MODELS' = $routerModels[0].id
     'WEBUI_URL' = 'http://127.0.0.1:8788'
     'CORS_ALLOW_ORIGIN' = 'http://127.0.0.1:8788;http://localhost:8788'
     'ENABLE_OPENAI_API_PASSTHROUGH' = 'false'
@@ -67,8 +72,9 @@ if (Test-Path -LiteralPath $bridgeKeyFile) {
     if ($bridgeKey -notmatch '^[A-Za-z0-9_+=/.-]{24,}$') { throw 'Invalid local bridge credential.' }
     $settings.OPENAI_API_BASE_URLS += ';http://127.0.0.1:8787/v1'
     $settings.OPENAI_API_KEYS += ';' + $bridgeKey
-    $settings.OPENAI_API_CONFIGS = '{"0":{"enable":true,"model_ids":["gemini-4-neon","gemini-4-carbon","gemini-4-hydrogen"]},"1":{"enable":true}}'
+    $apiConfigs['1'] = @{ enable = $true }
 }
+$settings.OPENAI_API_CONFIGS = ConvertTo-Json -InputObject $apiConfigs -Depth 4 -Compress
 $previous = @{}
 try {
     foreach ($key in $settings.Keys) {

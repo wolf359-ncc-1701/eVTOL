@@ -1,3 +1,4 @@
+import { routerAgents } from '../runtime/agent-runtime.mjs';
 import { one, run } from './store.mjs';
 import { getCapabilities, validOutputLimit } from '../providers/capabilities.mjs';
 
@@ -49,7 +50,7 @@ export function updateWorkerCaps(name, raw) {
 }
 export async function available(agent, owner) {
   let caps = plain;
-  if (agent === 'codex' || ['neon', 'carbon', 'hydrogen'].includes(agent))
+  if (agent === 'codex' || routerAgents.includes(agent))
     caps = cleanCaps(await getCapabilities(agent));
   else {
     const c = one('SELECT capabilities FROM worker_capabilities WHERE name=?', agent);
