@@ -1,0 +1,221 @@
+// Parametric OpenVSP 3.57.1 script for the Tilt-Rotor Swashplateless Tandem Lifting-Body UAV
+// Coordinate system: +X aft (nose=0 -> tail=1.30 m), +Y starboard (cargo extraction side), +Z up.
+// Units: meters (m), degrees (deg).
+// Three modeled flight/emergency poses via tilt angles:
+//   Pose 1 (Hover):        front_tilt_deg = 0.0,   rear_tilt_deg = 0.0
+//   Pose 2 (Fast Cruise):  front_tilt_deg = -35.0, rear_tilt_deg = -35.0 (tilted forward toward -X)
+//   Pose 3 (OEI Descent):  surviving rear rotor tilted aft +90 deg relative to vertical (aligned with +X body axis)
+
+void main()
+{
+    Print( "=== Generating Tandem Tilt-Rotor Lifting-Body OpenVSP Model ===" );
+    BuildModelAndRunVSPAERO( 0.0, 0.0, "tandem_hover.vsp3", false );
+
+    ClearVSPModel();
+    BuildModelAndRunVSPAERO( -35.0, -35.0, "tandem_cruise_35deg.vsp3", true );
+
+    while ( GetNumTotalErrors() > 0 )
+    {
+        ErrorObj err = PopLastError();
+        Print( "VSP ERROR: " + err.GetErrorString() );
+    }
+    Print( "=== Completed OpenVSP Geometry Generation ===" );
+}
+
+void BuildModelAndRunVSPAERO( double front_disk_pitch_deg, double rear_disk_pitch_deg, string out_vsp3, bool run_vspaero )
+{
+    BuildTandem( front_disk_pitch_deg, rear_disk_pitch_deg, out_vsp3, run_vspaero,
+                 4, 3, false, 0.34, 0.14, 0.30, 0.51, 1.00, 0.67, 1 );
+}
+
+// mode: 0 fuselage, 1 fuselage and strakes, 2 external airframe, 3 components
+// for CAD clearance export, 4 legacy visual model including cargo and airbag.
+// rotor_mask: 0 none, 1 front, 2 rear, 3 both. Hull revision keeps outer limits.
+void BuildTandem( double front_disk_pitch_deg, double rear_disk_pitch_deg,
+                  string out_vsp3, bool run_vspaero, int mode, int rotor_mask,
+                  bool revised, double strake_x, double tail_span,
+                  double front_x, double front_z, double rear_x, double rear_z,
+                  int mesh_factor )
+{
+    double shell_height = revised ? 0.26 : 0.24;
+    double shell_width = revised ? 0.40 : 0.38;
+    double cargo_flat_start = revised ? 0.25 : 0.28;
+    double cargo_flat_end = revised ? 0.742 : 0.72;
+    double cargo_radius = revised ? 0.033 : 0.06;
+    // 1. Lifting-Body Fuselage (Length = 1.30 m, Max Width = 0.38 m, Height = 0.24 m)
+    // Z_center of fuselage body sits above 0.11 m skid/airbag clearance (Z_mid = 0.23 m)
+    string fuse_id = AddGeom( "FUSELAGE", "" );
+    SetGeomName( fuse_id, "LiftingBody_Fuselage" );
+    SetParmVal( fuse_id, "Length", "Design", 1.30 );
+    SetParmVal( fuse_id, "Z_Rel_Location", "XForm", 0.11 + shell_height / 2.0 );
+    SetParmVal( fuse_id, "Tess_W", "Shape", 1 + 32 * mesh_factor );
+    SetParmVal( fuse_id, "Tess_U", "Shape", 1 + 24 * mesh_factor );
+
+    // Default Fuselage has 5 XSecs (0=nose, 1=fwd, 2=mid, 3=aft, 4=tail)
+    // Insert one more section so we have 6 XSecs: 0(nose), 1(fwd), 2(cargo_fwd), 3(cargo_aft), 4(boattail), 5(tail)
+    InsertXSec( fuse_id, 2, XS_ROUNDED_RECTANGLE );
+    string xsurf = GetXSecSurf( fuse_id, 0 );
+
+    // Convert intermediate sections (1..4) to rounded-rectangle / lifting-body wide profile
+    for ( int i = 1; i <= 4; i++ )
+    {
+        ChangeXSecShape( xsurf, i, XS_ROUNDED_RECTANGLE );
+    }
+    Update();
+
+    // Section longitudinal locations (XLocPercent in [0, 1]) & dimensions
+    // Nose (i=0) at 0.0, Tail (i=5) at 1.0
+    SetParmVal( fuse_id, "XLocPercent", "XSec_1", 0.14 );
+    SetParmVal( fuse_id, "RoundedRect_Width", "XSecCurve_1", 0.26 );
+    SetParmVal( fuse_id, "RoundedRect_Height", "XSecCurve_1", 0.16 );
+    SetParmVal( fuse_id, "RoundRectXSec_Radius", "XSecCurve_1", 0.05 );
+
+    SetParmVal( fuse_id, "XLocPercent", "XSec_2", cargo_flat_start );
+    SetParmVal( fuse_id, "RoundedRect_Width", "XSecCurve_2", shell_width );
+    SetParmVal( fuse_id, "RoundedRect_Height", "XSecCurve_2", shell_height );
+    SetParmVal( fuse_id, "RoundRectXSec_Radius", "XSecCurve_2", cargo_radius );
+
+    SetParmVal( fuse_id, "XLocPercent", "XSec_3", cargo_flat_end );
+    SetParmVal( fuse_id, "RoundedRect_Width", "XSecCurve_3", shell_width );
+    SetParmVal( fuse_id, "RoundedRect_Height", "XSecCurve_3", shell_height );
+    SetParmVal( fuse_id, "RoundRectXSec_Radius", "XSecCurve_3", cargo_radius );
+
+    SetParmVal( fuse_id, "XLocPercent", "XSec_4", 0.88 );
+    SetParmVal( fuse_id, "RoundedRect_Width", "XSecCurve_4", 0.24 );
+    SetParmVal( fuse_id, "RoundedRect_Height", "XSecCurve_4", 0.16 );
+    SetParmVal( fuse_id, "RoundRectXSec_Radius", "XSecCurve_4", 0.05 );
+
+    // Lifting-body nose droop / slight positive camber via ZLocPercent
+    SetParmVal( fuse_id, "ZLocPercent", "XSec_0", -0.02 );
+    SetParmVal( fuse_id, "ZLocPercent", "XSec_5", 0.015 );
+    Update();
+
+    // A geometry set with the external CAD surfaces only.
+    const int thick_geometry = 3;
+    const int thin_geometry = 4;
+    SetSetFlag( fuse_id, thick_geometry, true );
+
+    // 2. Lifting-Body Blended Strake / Stub Wing (improves high-speed L/D and pitch damping)
+    if ( mode >= 1 )
+    {
+    string strake_id = AddGeom( "WING", "" );
+    SetDriverGroup( strake_id, 1, SPAN_WSECT_DRIVER, ROOTC_WSECT_DRIVER, TIPC_WSECT_DRIVER );
+    SetGeomName( strake_id, "LiftingBody_Strakes" );
+    SetParmVal( strake_id, "X_Rel_Location", "XForm", strake_x );
+    SetParmVal( strake_id, "Z_Rel_Location", "XForm", revised ? 0.13 : 0.24 );
+    SetParmVal( strake_id, "Span", "XSec_1", 0.28 );        // Half-span 0.28 m -> total 0.56 m
+    SetParmVal( strake_id, "Root_Chord", "XSec_1", 0.62 );
+    SetParmVal( strake_id, "Tip_Chord", "XSec_1", 0.30 );
+    SetParmVal( strake_id, "Sweep", "XSec_1", 32.0 );
+    SetParmVal( strake_id, "Twist", "XSec_1", -2.0 );
+    SetParmVal( strake_id, "SectTess_U", "XSec_1", 8 * mesh_factor );
+    // Slight positive incidence for lifting body cruise trim
+    SetParmVal( strake_id, "Y_Rel_Rotation", "XForm", 2.0 );
+    Update();
+
+    SetSetFlag( strake_id, thin_geometry, true );
+    }
+
+    // 3. Twin Canted Vertical Stabilizers (directional stability in high-speed cruise, avoiding rotor sweep)
+    if ( mode >= 2 )
+    {
+    string vtail_id = AddGeom( "WING", "" );
+    SetDriverGroup( vtail_id, 1, SPAN_WSECT_DRIVER, ROOTC_WSECT_DRIVER, TIPC_WSECT_DRIVER );
+    SetGeomName( vtail_id, "Twin_VStab" );
+    SetParmVal( vtail_id, "Sym_Planar_Flag", "Sym", SYM_XZ );
+    SetParmVal( vtail_id, "X_Rel_Location", "XForm", 1.12 );
+    SetParmVal( vtail_id, "Y_Rel_Location", "XForm", 0.11 );
+    SetParmVal( vtail_id, "Z_Rel_Location", "XForm", 0.24 );
+    SetParmVal( vtail_id, "X_Rel_Rotation", "XForm", 70.0 ); // Cant outward 20 deg from vertical
+    SetParmVal( vtail_id, "Span", "XSec_1", tail_span );
+    SetParmVal( vtail_id, "Root_Chord", "XSec_1", 0.16 );
+    SetParmVal( vtail_id, "Tip_Chord", "XSec_1", 0.09 );
+    SetParmVal( vtail_id, "Sweep", "XSec_1", 25.0 );
+    Update();
+
+    SetSetFlag( vtail_id, thin_geometry, true );
+    }
+
+    if ( mode >= 4 )
+    {
+    // 4. Detachable Modular Cargo Pod (Shrike-style mid-fuselage module: 0.56 x 0.31 x 0.23 m)
+    string cargo_id = AddGeom( "POD", "" );
+    SetGeomName( cargo_id, "Modular_Cargo_Pod" );
+    SetParmVal( cargo_id, "Length", "Design", 0.56 );
+    SetParmVal( cargo_id, "FineRatio", "Design", 2.4 );
+    SetParmVal( cargo_id, "X_Rel_Location", "XForm", 0.37 );
+    SetParmVal( cargo_id, "Z_Rel_Location", "XForm", 0.19 );
+    Update();
+
+    // 5. Ventral Landing Cushion / Airbag Envelope (for OEI controlled tip-over energy absorption)
+    string bag_id = AddGeom( "POD", "" );
+    SetGeomName( bag_id, "Ventral_Airbag_Module" );
+    SetParmVal( bag_id, "Length", "Design", 0.84 );
+    SetParmVal( bag_id, "FineRatio", "Design", 6.5 );
+    SetParmVal( bag_id, "X_Rel_Location", "XForm", 0.23 );
+    SetParmVal( bag_id, "Z_Rel_Location", "XForm", 0.075 );
+    Update();
+
+    }
+
+    // 6. Front & Rear Tiltable Rotor Actuator Disks (D = 1.02 m, Spacing = 0.70 m, DeltaZ = 0.16 m)
+    // OpenVSP PROP disk normal points along +X by default; Y_Rel_Rotation = -90 deg rotates +X thrust axis to +Z (vertical lift).
+    // Note: Ry(t): x' = x*cos(t) + z*sin(t), z' = -x*sin(t) + z*cos(t).
+    // For (1,0,0): t = -90 deg -> (0, 0, +1) UP!
+    // Tilting forward toward -X by front_disk_pitch_deg < 0 (e.g. -35 deg): t = -90.0 - (-35.0) = -55 deg? Wait:
+    //   If t = -125 deg (-90 + front_disk_pitch_deg where front_disk_pitch_deg = -35):
+    //   cos(-125) = -0.5736 (-X forward!), -sin(-125) = +0.8192 (+Z UP!).
+    // Verified! Y_Rel_Rotation = -90.0 + front_disk_pitch_deg gives thrust (-X forward, +Z up)!
+
+    if ( (rotor_mask == 1) || (rotor_mask == 3) )
+    {
+    string prop_f = AddGeom( "PROP", "" );
+    SetGeomName( prop_f, "Front_Rotor_Disk" );
+    SetParmVal( prop_f, "PropMode", "Design", PROP_DISK );
+    SetParmVal( prop_f, "Diameter", "Design", 1.02 );
+    SetParmVal( prop_f, "X_Rel_Location", "XForm", front_x );
+    SetParmVal( prop_f, "Y_Rel_Location", "XForm", 0.0 );
+    SetParmVal( prop_f, "Z_Rel_Location", "XForm", front_z );
+    SetParmVal( prop_f, "Y_Rel_Rotation", "XForm", -90.0 + front_disk_pitch_deg );
+
+    }
+    if ( rotor_mask >= 2 )
+    {
+    string prop_r = AddGeom( "PROP", "" );
+    SetGeomName( prop_r, "Rear_Rotor_Disk" );
+    SetParmVal( prop_r, "PropMode", "Design", PROP_DISK );
+    SetParmVal( prop_r, "Diameter", "Design", 1.02 );
+    SetParmVal( prop_r, "X_Rel_Location", "XForm", rear_x );
+    SetParmVal( prop_r, "Y_Rel_Location", "XForm", 0.0 );
+    SetParmVal( prop_r, "Z_Rel_Location", "XForm", rear_z );
+    SetParmVal( prop_r, "Y_Rel_Rotation", "XForm", -90.0 + rear_disk_pitch_deg );
+    }
+    Update();
+
+    WriteVSPFile( out_vsp3, SET_ALL );
+    Print( "Saved: " + out_vsp3 );
+
+    if ( mode == 3 )
+    {
+        string surface_mesh = ExportFile( "surfaces.stl", thin_geometry, EXPORT_STL );
+        if ( surface_mesh != "" ) DeleteGeom( surface_mesh );
+        string shell_mesh = ExportFile( "shell.stl", thick_geometry, EXPORT_STL );
+        if ( shell_mesh != "" ) DeleteGeom( shell_mesh );
+        Update();
+    }
+    if ( run_vspaero )
+    {
+        // Include both thick bodies (Fuselage/Pods) and thin VLM surfaces for lifting-body aerodynamics
+        string comp_name = "VSPAEROComputeGeometry";
+        SetAnalysisInputDefaults( comp_name );
+        array<int> thick_set = GetIntAnalysisInput( comp_name, "GeomSet" );
+        array<int> thin_set  = GetIntAnalysisInput( comp_name, "ThinGeomSet" );
+        thick_set[0] = thick_geometry;
+        thin_set[0]  = mode == 0 ? SET_TYPE::SET_NONE : thin_geometry;
+        SetIntAnalysisInput( comp_name, "GeomSet", thick_set );
+        SetIntAnalysisInput( comp_name, "ThinGeomSet", thin_set );
+        string comp_res = ExecAnalysis( comp_name );
+
+        PrintResults( comp_res );
+    }
+}

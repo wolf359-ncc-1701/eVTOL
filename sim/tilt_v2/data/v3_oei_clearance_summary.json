@@ -1,0 +1,40 @@
+{
+  "clearance": {
+    "hover_box_min_mm": 75.46151869444472,
+    "sync_cruise_min_mm": 2.6141870227607966,
+    "sync_minus45_mm": 353.576161413473,
+    "hover_front_body_mm": 209.99999999999997,
+    "hover_rear_body_mm": 340.0,
+    "cruise35_front_body_mm": 40.91725014587991,
+    "cruise35_rear_body_mm": 117.47601746096653
+  },
+  "oei": {
+    "alignment_angles_deg": {
+      "front": -40.73210669970919,
+      "rear": 34.85445556610366
+    },
+    "moment_arms_m": {
+      "front_fixed": 0.31,
+      "front_aligned": 2.7755575615628914e-17,
+      "rear_fixed": 0.39,
+      "rear_aligned": 5.551115123125783e-17
+    },
+    "residual_yaw_torque_nm": 1.2621060483499997,
+    "entry_speed_burst80_mps": 6.17593429542418,
+    "active_tipover_3p2m": {
+      "trigger_h_m": 3.2,
+      "contact_time_s": 0.4541929195093483,
+      "contact_pitch_deg": 3.6890950800916404,
+      "contact_speed_mps": 6.64457770913791,
+      "pitch_rate_deg_s": 158.58559875559158
+    },
+    "airbag_envelope": {
+      "passive_10cm_6g_mps": 3.1,
+      "passive_10cm_8g_mps": 3.6500000000000004,
+      "deployable_25cm_6g_mps": 4.95,
+      "deployable_25cm_8g_mps": 5.8500000000000005,
+      "deployable_25cm_p6_kpa": 1.8072255,
+      "deployable_25cm_p8_kpa": 2.4096339999999996
+    }
+  }
+}

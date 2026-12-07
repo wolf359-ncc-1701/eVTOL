@@ -1,0 +1,198 @@
+{
+  "geometry": {
+    "status": "original_hover_connected_intervals",
+    "source": "C:\\Users\\user\\Documents\\ChatGPT\\TAN HELI\\collab\\data\\projects\\general\\outputs\\tilt_v2\\data\\geometry_summary.json",
+    "overall_configuration_geometry_pass": false,
+    "reason": "Both local hover-connected survivor intervals supplied",
+    "scope": "Dependency summary, including stopped-rotor treatment of its geometry sweep."
+  },
+  "survivors": [
+    {
+      "survivor": "front",
+      "hub_m": [
+        0.3,
+        0.0,
+        0.51
+      ],
+      "cg_m": [
+        0.65,
+        0.0,
+        0.22
+      ],
+      "nominal_exact_alignment_deg": -50.355825042855194,
+      "nominal_plus90_offset_m": 0.29000000000000004,
+      "fixed_offset_m": 0.35000000000000003,
+      "plus90_offset_m": 0.29000000000000004,
+      "exact_alignment_deg": -50.355825042855194,
+      "available_tilt_interval_deg": [
+        -18.0,
+        13.6
+      ],
+      "geometry_status": "original_survivor_interval",
+      "entry_tilt_deg": -18.0,
+      "entry_offset_m": 0.243254852334569,
+      "fixed_wrench": [
+        0.0,
+        9.5933553625,
+        1.0014101344753856,
+        0.0,
+        0.0,
+        27.40958675
+      ],
+      "entry_wrench": [
+        -0.30945274989219557,
+        6.667514977422809,
+        0.9523976338768215,
+        -8.470028114544382,
+        0.0,
+        26.0680660875448
+      ],
+      "entry_residual_reaction_nm": 1.0014101344753856,
+      "sampled_linear_span_rank": 2,
+      "fixed_time_to_20deg_initial_pitch_s": 0.18296260253498417,
+      "actuator_min_slew_from_hover_s": 0.17149792226415517,
+      "maneuver": {
+        "time_to_first_contact_s": 0.07943961644453013,
+        "contact_surface": "airbag_edge",
+        "body_pitch_at_contact_deg": 20.620433133890145,
+        "down_speed_at_contact_mps": 8.450433354317118,
+        "body_pitch_rate_at_contact_deg_s": 65.97295533821978,
+        "belly_attitude_screen": false,
+        "max_actuator_load_bound_nm": 1.2463834699999998,
+        "max_abs_tilt_rate_deg_s": 0.0,
+        "max_bearing_gyro_moment_nm": 0.0,
+        "optimistic_min_rest_to_rest_pitch_time_s": 0.22724883599661044,
+        "time_after_delay_s": 0.0,
+        "screen_from_prescribed_entry_only": true
+      }
+    },
+    {
+      "survivor": "rear",
+      "hub_m": [
+        1.0,
+        0.0,
+        0.67
+      ],
+      "cg_m": [
+        0.65,
+        0.0,
+        0.22
+      ],
+      "nominal_exact_alignment_deg": 37.8749836510982,
+      "nominal_plus90_offset_m": 0.45000000000000007,
+      "fixed_offset_m": 0.35,
+      "plus90_offset_m": 0.45000000000000007,
+      "exact_alignment_deg": 37.8749836510982,
+      "available_tilt_interval_deg": [
+        -18.0,
+        41.6
+      ],
+      "geometry_status": "original_survivor_interval",
+      "entry_tilt_deg": 37.8749836510982,
+      "entry_offset_m": 0.0,
+      "fixed_wrench": [
+        0.0,
+        -9.593355362499999,
+        -1.0552015945513553,
+        0.0,
+        0.0,
+        27.40958675
+      ],
+      "entry_wrench": [
+        -0.6478311143407813,
+        0.0,
+        -0.8329257184381476,
+        16.82785850548543,
+        0.0,
+        21.63581807848127
+      ],
+      "entry_residual_reaction_nm": 1.0552015945513553,
+      "sampled_linear_span_rank": 2,
+      "fixed_time_to_20deg_initial_pitch_s": 0.18296260253498417,
+      "actuator_min_slew_from_hover_s": 0.33712278602330686,
+      "maneuver": {
+        "time_to_first_contact_s": 0.06378742004867052,
+        "contact_surface": "body",
+        "body_pitch_at_contact_deg": -37.8749836510982,
+        "down_speed_at_contact_mps": 8.425176601691298,
+        "body_pitch_rate_at_contact_deg_s": 0.0,
+        "belly_attitude_screen": false,
+        "max_actuator_load_bound_nm": 1.2463834699999998,
+        "max_abs_tilt_rate_deg_s": 0.0,
+        "max_bearing_gyro_moment_nm": 0.0,
+        "optimistic_min_rest_to_rest_pitch_time_s": 0.3066443512645994,
+        "time_after_delay_s": 0.0,
+        "screen_from_prescribed_entry_only": true
+      }
+    }
+  ],
+  "wrench_order": [
+    "Mx",
+    "My",
+    "Mz",
+    "Fx",
+    "Fy",
+    "Fz"
+  ],
+  "mass_kg": 4.3,
+  "packaged_payload_kg": 1.0,
+  "screening_reserve_thrust_to_weight": 0.65,
+  "initial_drop_m": 15.0,
+  "precontact_trigger_m": 0.8,
+  "precontact_entry_speed_mps": 8.320905197643523,
+  "drag_area_range_m2": [
+    0.08,
+    0.18,
+    0.3
+  ],
+  "drag_area_central_m2": 0.18,
+  "air_density_kg_m3": 1.225,
+  "actuator": {
+    "torque_limit_nm": 3.0,
+    "rate_limit_deg_s": 119.99999999999999,
+    "hinge_eccentricity_m": 0.04,
+    "hinge_friction_nm": 0.15,
+    "tilt_inertia_kg_m2": 0.018,
+    "airframe_pitch_inertia_kg_m2": 0.46,
+    "rotor_polar_inertia_kg_m2": 0.015,
+    "assumed_delay_s": 0.08
+  },
+  "airbag": {
+    "usable_stroke_m": 0.1,
+    "effective_area_m2": 0.075,
+    "initial_pressure_gauge_kpa": 0.2,
+    "effective_volume_m3": 0.0105,
+    "speed_bounds": {
+      "6g": {
+        "ideal_constant_force_speed_bound_mps": 3.1315571206669692,
+        "best_speed_on_sweep_mps": 3.0,
+        "ideal_min_vertical_thrust_ratio_from_15m": 0.9522194157408109
+      },
+      "8g": {
+        "ideal_constant_force_speed_bound_mps": 3.7053083542399,
+        "best_speed_on_sweep_mps": 3.6,
+        "ideal_min_vertical_thrust_ratio_from_15m": 0.9331071820371354
+      }
+    },
+    "at_prescribed_entry_speed_4kpa": {
+      "impact_speed_mps": 8.320905197643523,
+      "relief_gauge_kpa": 4.0,
+      "stroke_used_m": 0.1,
+      "bottom_out": true,
+      "bottom_out_speed_mps": 7.5820978256663905,
+      "bottom_out_residual_j": 123.59964599164624,
+      "bag_load_g": 7.114299160311128,
+      "peak_supported_load_g": null,
+      "peak_net_deceleration_g": null,
+      "meets_6g_target": false,
+      "meets_8g_upper": false
+    }
+  },
+  "flight_scope": "Wrench uses one-axis tilt and steady Q/T from the B0 modeled hover shaft power and RPM. Counterrotation signs are assumed. No measured cyclic authority, independent yaw authority, rotor coast-down or attitude damping. A prescribed vertical entry requires independent validation. The 0.8 m model is a pitch-plane trial from an assumed entry, not a propagated failure recovery. Rate and hinge torque are model bounds. The rotating bearing gyro load is transverse to the hinge. Fixed-axis response is local initial pitch departure, stopping at 20 degrees. The 0.8 m height is level-belly reference. First contact uses body and bag support, without the rotor/parts or rough ground.",
+  "drag_scope": "Assumed vertical CdA bracket. Collinear vertical motion starts at rest and omits rotor inflow regime changes, wind, aero moments, lift and pitch/roll dynamics. Remaining thrust is a design sweep without motor, battery or thermal verification.",
+  "airbag_scope": "Level landing, rigid point mass, no thrust credited in compression. Gauge pressure applies across a constant effective area. Instantaneous relief caps an adiabatic pressure curve. Acceleration denotes contact force divided by vehicle weight, with net deceleration also tabulated. Landing attitude, inflation latency, flow time, oblique loading and cargo isolation require drop tests. A bottom-out leaves residual energy and the structural stopping load is unknown.",
+  "method_sources": [
+    "https://arxiv.org/abs/2205.05533",
+    "https://ntrs.nasa.gov/citations/20090019679"
+  ]
+}

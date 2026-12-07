@@ -1,0 +1,90 @@
+{
+  "source_notes": {
+    "b0_hover": {
+      "source": "sim\\b0\\selection_results.json",
+      "selection": "references.diameter[D=1.02 m]; drive[X2820-III-570, ratio=4.5, tip=88 m/s]",
+      "shaft_w": 272.974105813504,
+      "electrical_w": 345.95440552327835,
+      "evidence": "B0 selection simulation"
+    },
+    "b0_cruise": "Scenario model with calibrated B0 hover. No measured cruise data.",
+    "quad": "Generic four 0.61 m disks on a 0.64 m wide square center pattern, parallel aisle heading.",
+    "scaled_tandem": "Generic 1 kg-class tandem concept inspired by conventional tandem helicopters. No full-size aircraft measurements or performance scaling law are used.",
+    "tilt_body": "4.30 kg matched-mass concept for aerodynamic comparison. A separate mass sensitivity estimates +0.35/+0.70 kg for integration. The 12% lift fraction is a planning input, with 0% also tested."
+  },
+  "aircraft_inputs": [
+    {
+      "key": "b0_fixed",
+      "name": "B0 fixed-axis",
+      "mass_kg": 4.3,
+      "rotors": 2,
+      "diameter_m": 1.02,
+      "lateral_envelope_m": 1.02,
+      "cda_m2": 0.115,
+      "interference_factor": 1.15,
+      "shaft_to_bus_efficiency": 0.8173993254731186,
+      "hover_profile_w": 115.5981486070404,
+      "planned_body_lift_fraction": 0.0
+    },
+    {
+      "key": "quad",
+      "name": "Conventional quad",
+      "mass_kg": 4.3,
+      "rotors": 4,
+      "diameter_m": 0.61,
+      "lateral_envelope_m": 1.25,
+      "cda_m2": 0.125,
+      "interference_factor": 1.11,
+      "shaft_to_bus_efficiency": 0.84,
+      "hover_profile_w": 102.0,
+      "planned_body_lift_fraction": 0.0
+    },
+    {
+      "key": "scaled_tandem",
+      "name": "Scaled conventional tandem",
+      "mass_kg": 4.6,
+      "rotors": 2,
+      "diameter_m": 1.12,
+      "lateral_envelope_m": 1.12,
+      "cda_m2": 0.145,
+      "interference_factor": 1.18,
+      "shaft_to_bus_efficiency": 0.8,
+      "hover_profile_w": 123.0,
+      "planned_body_lift_fraction": 0.0
+    },
+    {
+      "key": "tilt_body",
+      "name": "Tilt + lifting body",
+      "mass_kg": 4.3,
+      "rotors": 2,
+      "diameter_m": 1.02,
+      "lateral_envelope_m": 1.02,
+      "cda_m2": 0.1,
+      "interference_factor": 1.15,
+      "shaft_to_bus_efficiency": 0.8173993254731186,
+      "hover_profile_w": 115.5981486070404,
+      "planned_body_lift_fraction": 0.12
+    }
+  ],
+  "evidence": {
+    "measured": "No payload-matched test runs supplied for any of the four concepts.",
+    "planning": "Common 18 m/s, 30 m altitude, no wind, one-way loaded route. Both speed ramps count toward the route length. Ground handling and return are outside the route.",
+    "solver_backed": "Separate scenarios change cruise conditions only. A passing fixed-axis row is a same-model cruise comparator for B0, with B0 hover phases retained. Electrical power from the input is treated as battery-side total including avionics."
+  },
+  "battery": {
+    "nominal_wh": 111.0,
+    "start_soc": 0.95,
+    "min_soc": 0.2,
+    "usable_wh": 83.25,
+    "meaning": "Common nominal budget, no capacity or C-rate test."
+  },
+  "clearance": "Heading aligned with aisle at takeoff/landing, planform only. The 0.25 m each-side allowance is a common planning dimension. Tilt rotor disks still set the hover width.",
+  "trim_input": {
+    "source": "C:\\Users\\user\\Documents\\ChatGPT\\TAN HELI\\collab\\data\\projects\\general\\outputs\\tilt_v2\\data\\cruise.csv",
+    "status": "not_available",
+    "reason": "no geometry-and-trim passing rows with positive electrical power",
+    "selected": {},
+    "tilt_body_status": "not_available",
+    "fixed_axis_status": "not_available"
+  }
+}

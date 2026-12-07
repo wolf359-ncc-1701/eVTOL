@@ -1,0 +1,85 @@
+﻿configuration,label,scenario,evidence_status,route_distance_m,phase,time_s,distance_m,mean_power_w,energy_wh
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,500,launch_hover,15.0,0.0,345.9544055231908,1.4414766896799618
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,500,climb,20.0,0.0,423.33750400249113,2.3518750222360616
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,500,acceleration,8.0,72.0,582.8680441011425,1.295262320224761
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,500,cruise,19.77777777777778,356.0,713.8056746607045,3.921525002765599
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,500,deceleration,8.0,72.0,582.8680441011425,1.295262320224761
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,500,descent,20.0,0.0,294.0612446947122,1.6336735816372898
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,500,landing_hover,15.0,0.0,345.9544055231908,1.4414766896799618
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,2000,launch_hover,15.0,0.0,345.9544055231908,1.4414766896799618
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,2000,climb,20.0,0.0,423.33750400249113,2.3518750222360616
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,2000,acceleration,8.0,72.0,582.8680441011425,1.295262320224761
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,2000,cruise,103.11111111111111,1856.0,713.8056746607045,20.444804508800427
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,2000,deceleration,8.0,72.0,582.8680441011425,1.295262320224761
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,2000,descent,20.0,0.0,294.0612446947122,1.6336735816372898
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,2000,landing_hover,15.0,0.0,345.9544055231908,1.4414766896799618
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,5000,launch_hover,15.0,0.0,345.9544055231908,1.4414766896799618
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,5000,climb,20.0,0.0,423.33750400249113,2.3518750222360616
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,5000,acceleration,8.0,72.0,582.8680441011425,1.295262320224761
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,5000,cruise,269.77777777777777,4856.0,713.8056746607045,53.49136352087008
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,5000,deceleration,8.0,72.0,582.8680441011425,1.295262320224761
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,5000,descent,20.0,0.0,294.0612446947122,1.6336735816372898
+b0_fixed,B0 fixed-axis,common_speed_planning,scenario_prediction,5000,landing_hover,15.0,0.0,345.9544055231908,1.4414766896799618
+quad,Conventional quad,common_speed_planning,scenario_prediction,500,launch_hover,15.0,0.0,347.2442638571616,1.44685109940484
+quad,Conventional quad,common_speed_planning,scenario_prediction,500,climb,20.0,0.0,422.5453263571616,2.3474740353175645
+quad,Conventional quad,common_speed_planning,scenario_prediction,500,acceleration,8.0,72.0,595.8146192528383,1.3240324872285294
+quad,Conventional quad,common_speed_planning,scenario_prediction,500,cruise,19.77777777777778,356.0,736.0550438752714,4.043759191660442
+quad,Conventional quad,common_speed_planning,scenario_prediction,500,deceleration,8.0,72.0,595.8146192528383,1.3240324872285294
+quad,Conventional quad,common_speed_planning,scenario_prediction,500,descent,20.0,0.0,295.1576242785874,1.6397645793254854
+quad,Conventional quad,common_speed_planning,scenario_prediction,500,landing_hover,15.0,0.0,347.2442638571616,1.44685109940484
+quad,Conventional quad,common_speed_planning,scenario_prediction,2000,launch_hover,15.0,0.0,347.2442638571616,1.44685109940484
+quad,Conventional quad,common_speed_planning,scenario_prediction,2000,climb,20.0,0.0,422.5453263571616,2.3474740353175645
+quad,Conventional quad,common_speed_planning,scenario_prediction,2000,acceleration,8.0,72.0,595.8146192528383,1.3240324872285294
+quad,Conventional quad,common_speed_planning,scenario_prediction,2000,cruise,103.11111111111111,1856.0,736.0550438752714,21.08207039247691
+quad,Conventional quad,common_speed_planning,scenario_prediction,2000,deceleration,8.0,72.0,595.8146192528383,1.3240324872285294
+quad,Conventional quad,common_speed_planning,scenario_prediction,2000,descent,20.0,0.0,295.1576242785874,1.6397645793254854
+quad,Conventional quad,common_speed_planning,scenario_prediction,2000,landing_hover,15.0,0.0,347.2442638571616,1.44685109940484
+quad,Conventional quad,common_speed_planning,scenario_prediction,5000,launch_hover,15.0,0.0,347.2442638571616,1.44685109940484
+quad,Conventional quad,common_speed_planning,scenario_prediction,5000,climb,20.0,0.0,422.5453263571616,2.3474740353175645
+quad,Conventional quad,common_speed_planning,scenario_prediction,5000,acceleration,8.0,72.0,595.8146192528383,1.3240324872285294
+quad,Conventional quad,common_speed_planning,scenario_prediction,5000,cruise,269.77777777777777,4856.0,736.0550438752714,55.15869279410985
+quad,Conventional quad,common_speed_planning,scenario_prediction,5000,deceleration,8.0,72.0,595.8146192528383,1.3240324872285294
+quad,Conventional quad,common_speed_planning,scenario_prediction,5000,descent,20.0,0.0,295.1576242785874,1.6397645793254854
+quad,Conventional quad,common_speed_planning,scenario_prediction,5000,landing_hover,15.0,0.0,347.2442638571616,1.44685109940484
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,500,launch_hover,15.0,0.0,369.14898333994086,1.5381207639164203
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,500,climb,20.0,0.0,453.73133958994083,2.5207296643885604
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,500,acceleration,8.0,72.0,684.0767702795054,1.520170600621123
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,500,cruise,19.77777777777778,356.0,874.626962622796,4.8050493625573365
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,500,deceleration,8.0,72.0,684.0767702795054,1.520170600621123
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,500,descent,20.0,0.0,313.77663583894974,1.7432035324386097
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,500,landing_hover,15.0,0.0,369.14898333994086,1.5381207639164203
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,2000,launch_hover,15.0,0.0,369.14898333994086,1.5381207639164203
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,2000,climb,20.0,0.0,453.73133958994083,2.5207296643885604
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,2000,acceleration,8.0,72.0,684.0767702795054,1.520170600621123
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,2000,cruise,103.11111111111111,1856.0,874.626962622796,25.051043867714654
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,2000,deceleration,8.0,72.0,684.0767702795054,1.520170600621123
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,2000,descent,20.0,0.0,313.77663583894974,1.7432035324386097
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,2000,landing_hover,15.0,0.0,369.14898333994086,1.5381207639164203
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,5000,launch_hover,15.0,0.0,369.14898333994086,1.5381207639164203
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,5000,climb,20.0,0.0,453.73133958994083,2.5207296643885604
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,5000,acceleration,8.0,72.0,684.0767702795054,1.520170600621123
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,5000,cruise,269.77777777777777,4856.0,874.626962622796,65.54303287802928
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,5000,deceleration,8.0,72.0,684.0767702795054,1.520170600621123
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,5000,descent,20.0,0.0,313.77663583894974,1.7432035324386097
+scaled_tandem,Scaled conventional tandem,common_speed_planning,scenario_prediction,5000,landing_hover,15.0,0.0,369.14898333994086,1.5381207639164203
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,500,launch_hover,15.0,0.0,345.9544055231908,1.4414766896799618
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,500,climb,20.0,0.0,423.33750400249113,2.3518750222360616
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,500,acceleration,8.0,72.0,541.3266652442001,1.2029481449871113
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,500,cruise,19.77777777777778,356.0,638.2758949208092,3.5065774474044455
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,500,deceleration,8.0,72.0,541.3266652442001,1.2029481449871113
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,500,descent,20.0,0.0,294.0612446947122,1.6336735816372898
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,500,landing_hover,15.0,0.0,345.9544055231908,1.4414766896799618
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,2000,launch_hover,15.0,0.0,345.9544055231908,1.4414766896799618
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,2000,climb,20.0,0.0,423.33750400249113,2.3518750222360616
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,2000,acceleration,8.0,72.0,541.3266652442001,1.2029481449871113
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,2000,cruise,103.11111111111111,1856.0,638.2758949208092,18.281482422423178
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,2000,deceleration,8.0,72.0,541.3266652442001,1.2029481449871113
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,2000,descent,20.0,0.0,294.0612446947122,1.6336735816372898
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,2000,landing_hover,15.0,0.0,345.9544055231908,1.4414766896799618
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,5000,launch_hover,15.0,0.0,345.9544055231908,1.4414766896799618
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,5000,climb,20.0,0.0,423.33750400249113,2.3518750222360616
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,5000,acceleration,8.0,72.0,541.3266652442001,1.2029481449871113
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,5000,cruise,269.77777777777777,4856.0,638.2758949208092,47.83129237246063
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,5000,deceleration,8.0,72.0,541.3266652442001,1.2029481449871113
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,5000,descent,20.0,0.0,294.0612446947122,1.6336735816372898
+tilt_body,Tilt + lifting body,common_speed_planning,scenario_prediction,5000,landing_hover,15.0,0.0,345.9544055231908,1.4414766896799618

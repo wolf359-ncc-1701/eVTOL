@@ -1,0 +1,116 @@
+{
+  "vsp_version": "3.57.1",
+  "solver_version": "7.2.2",
+  "mass_kg": 4.3,
+  "available_cases": 79,
+  "failures": 0,
+  "polar": {
+    "points": 264,
+    "qualified": 181,
+    "stability": [
+      {
+        "configuration": "original",
+        "speed_mps": 12,
+        "cm_per_rad": 0.6160186779551512,
+        "qualified_points": 4
+      },
+      {
+        "configuration": "original",
+        "speed_mps": 16,
+        "cm_per_rad": 0.6160852588194021,
+        "qualified_points": 4
+      },
+      {
+        "configuration": "original",
+        "speed_mps": 20,
+        "cm_per_rad": 0.6163103499932027,
+        "qualified_points": 4
+      },
+      {
+        "configuration": "original",
+        "speed_mps": 25,
+        "cm_per_rad": 0.6161961426625386,
+        "qualified_points": 4
+      },
+      {
+        "configuration": "revision",
+        "speed_mps": 12,
+        "cm_per_rad": null,
+        "qualified_points": 0
+      },
+      {
+        "configuration": "revision",
+        "speed_mps": 16,
+        "cm_per_rad": null,
+        "qualified_points": 0
+      },
+      {
+        "configuration": "revision",
+        "speed_mps": 20,
+        "cm_per_rad": null,
+        "qualified_points": 0
+      },
+      {
+        "configuration": "revision",
+        "speed_mps": 25,
+        "cm_per_rad": null,
+        "qualified_points": 1
+      }
+    ],
+    "refine_delta_max": {
+      "CLtot": 2.326641131265,
+      "CDtot": 0.41551612581,
+      "CMytot": 0.209276400145
+    },
+    "stability_iterations": [
+      {
+        "case": "x28_h15",
+        "qualified_points": 4,
+        "cm_per_rad": 0.7273946726151157
+      },
+      {
+        "case": "x40_h15",
+        "qualified_points": 4,
+        "cm_per_rad": 0.6512357563973797
+      },
+      {
+        "case": "x46_h15",
+        "qualified_points": 0,
+        "cm_per_rad": null
+      },
+      {
+        "case": "refine_mesh2",
+        "qualified_points": 4,
+        "cm_per_rad": 0.6791104239132131
+      },
+      {
+        "case": "nominal_at_refine_angles",
+        "qualified_points": 0,
+        "cm_per_rad": null
+      }
+    ]
+  },
+  "cruise_interference_rows": 128,
+  "cruise_paired_survey_rows": 29,
+  "cruise_qualified_paired_survey_rows": 4,
+  "cruise_candidates": 24,
+  "cruise_verified_attempts": 9,
+  "cruise_points_meeting_both_screens": 0,
+  "oei_solver_rows": 9,
+  "single_disk_check": {
+    "rho_kgm3": 1.225,
+    "rpm": 1648.0,
+    "diameter_m": 1.02,
+    "ct": 0.0211,
+    "cp": 0.0049,
+    "prescribed_thrust_n": 21.10722525842918,
+    "prescribed_shaft_power_w": 137.325408147713,
+    "solver_loaded_one_disk": true,
+    "source": "https://raw.githubusercontent.com/OpenVSP/OpenVSP/OpenVSP_3.57.1/src/vsp_aero/Solver/RotorDisk.H"
+  },
+  "cruise_acceptance": {
+    "axial_n": 1.0,
+    "lift_n": 1.0,
+    "pitch_nm": 0.35
+  }
+}

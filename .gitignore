@@ -4,3 +4,26 @@ __pycache__/
 .pytest_cache/
 ~$*
 *.lnk
+
+# Local proposal templates & Word builders (contain personal contact info)
+sim/tilt_v2/_template_*.docx
+sim/tilt_v2/build_proposal_docx_*.py
+*.docx
+
+# Third-party reference PDFs (copyright / large binaries)
+papers/*.pdf
+
+# OpenVSP / VSPAERO transient solver scratch outputs
+cad/openvsp/*.adb
+cad/openvsp/*.adb.cases
+cad/openvsp/*.case.*.dat
+cad/openvsp/*.csf
+cad/openvsp/*.cuts
+cad/openvsp/*.group.*
+cad/openvsp/*.history
+cad/openvsp/*.lod
+cad/openvsp/*.quad.cases
+cad/openvsp/*.slc
+cad/openvsp/*.vkey
+cad/openvsp/*.vspgeom
+cad/openvsp/vsp_run.log

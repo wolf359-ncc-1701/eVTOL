@@ -1,0 +1,559 @@
+{
+  "cg_m": [
+    0.65,
+    0.0,
+    0.22
+  ],
+  "diameter_m": 1.02,
+  "configurations": {
+    "original": {
+      "pair_min_m": 0.0,
+      "both_forward_pair_m": 0.38183766184073564,
+      "hover_box_pair_m": 0.036015516115102106,
+      "spacing_m": 0.7,
+      "offset_z_m": 0.16000000000000003,
+      "first_pair_collision_deg": [
+        -19.0,
+        0.0
+      ],
+      "spacing_vs_height": [
+        {
+          "dz_m": 0.16,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.17,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.18,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.19,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.2,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.21,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.22,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.22999999999999998,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.24,
+          "min_spacing_within_sweep_m": 0.7
+        }
+      ],
+      "packaging": {
+        "cargo_wall_m": -0.012106441689732628,
+        "battery": {
+          "center_m": [
+            1.08,
+            0.0,
+            0.225
+          ],
+          "wall_clearance_m": 0.013672563903972465
+        },
+        "battery_trials": [
+          {
+            "center_m": [
+              0.225,
+              0.0,
+              0.2
+            ],
+            "wall_clearance_m": 0.004760936128165423
+          },
+          {
+            "center_m": [
+              0.225,
+              0.0,
+              0.225
+            ],
+            "wall_clearance_m": 0.010811166834481162
+          },
+          {
+            "center_m": [
+              0.225,
+              0.0,
+              0.25
+            ],
+            "wall_clearance_m": -0.006677501198995295
+          },
+          {
+            "center_m": [
+              1.08,
+              0.0,
+              0.2
+            ],
+            "wall_clearance_m": -0.00520944592860878
+          },
+          {
+            "center_m": [
+              1.08,
+              0.0,
+              0.225
+            ],
+            "wall_clearance_m": 0.013672563903972465
+          },
+          {
+            "center_m": [
+              1.08,
+              0.0,
+              0.25
+            ],
+            "wall_clearance_m": 0.013062660090859518
+          },
+          {
+            "center_m": [
+              1.085,
+              0.0,
+              0.2
+            ],
+            "wall_clearance_m": -0.01038805097222241
+          },
+          {
+            "center_m": [
+              1.085,
+              0.0,
+              0.225
+            ],
+            "wall_clearance_m": 0.008148930335678234
+          },
+          {
+            "center_m": [
+              1.085,
+              0.0,
+              0.25
+            ],
+            "wall_clearance_m": 0.00862503896537778
+          },
+          {
+            "center_m": [
+              1.09,
+              0.0,
+              0.2
+            ],
+            "wall_clearance_m": -0.01556665601583647
+          },
+          {
+            "center_m": [
+              1.09,
+              0.0,
+              0.225
+            ],
+            "wall_clearance_m": 0.0026260598340164115
+          },
+          {
+            "center_m": [
+              1.09,
+              0.0,
+              0.25
+            ],
+            "wall_clearance_m": 0.0041199332154278345
+          },
+          {
+            "center_m": [
+              1.095,
+              0.0,
+              0.2
+            ],
+            "wall_clearance_m": -0.020759707589305454
+          },
+          {
+            "center_m": [
+              1.095,
+              0.0,
+              0.225
+            ],
+            "wall_clearance_m": -0.0028958874483050873
+          },
+          {
+            "center_m": [
+              1.095,
+              0.0,
+              0.25
+            ],
+            "wall_clearance_m": -0.0006638203939849097
+          }
+        ],
+        "side_withdrawal_clear": false,
+        "assumed_wall_m": 0.005,
+        "cargo_center_m": [
+          0.65,
+          0.0,
+          0.24
+        ],
+        "cg_change_for_empty_cg_at_nominal_m": 0.0,
+        "cg_change_if_empty_cg_offset_25mm_m": 0.005813953488372093,
+        "cg_certified": false,
+        "strake_offset_design_study": [
+          {
+            "shift_m": 0.0,
+            "withdrawal_clear": false,
+            "airbag_overlap": false
+          },
+          {
+            "shift_m": -0.01,
+            "withdrawal_clear": false,
+            "airbag_overlap": false
+          },
+          {
+            "shift_m": -0.02,
+            "withdrawal_clear": false,
+            "airbag_overlap": false
+          },
+          {
+            "shift_m": -0.03,
+            "withdrawal_clear": false,
+            "airbag_overlap": false
+          },
+          {
+            "shift_m": -0.04,
+            "withdrawal_clear": false,
+            "airbag_overlap": false
+          },
+          {
+            "shift_m": -0.05,
+            "withdrawal_clear": false,
+            "airbag_overlap": false
+          }
+        ],
+        "stowed_airbag_strake_clear": true
+      },
+      "front": {
+        "hub_m": [
+          0.3,
+          0.0,
+          0.51
+        ],
+        "oe_alignment_deg": -50.355825042855194,
+        "oe_target_deg": -18.0,
+        "safe_interval_deg": [
+          -18.0,
+          13.6
+        ],
+        "oe_clear": false,
+        "oe_offset_m": 0.243254852334569,
+        "plus90_offset_m": 0.29000000000000004,
+        "plus90_intersection": true,
+        "hover_clear": true,
+        "forward45_clear": true,
+        "alignment_obstacle_lower_m": 0.0
+      },
+      "rear": {
+        "hub_m": [
+          1.0,
+          0.0,
+          0.67
+        ],
+        "oe_alignment_deg": 37.8749836510982,
+        "oe_target_deg": 37.8749836510982,
+        "safe_interval_deg": [
+          -18.0,
+          41.6
+        ],
+        "oe_clear": true,
+        "oe_offset_m": 0.0,
+        "plus90_offset_m": 0.45000000000000007,
+        "plus90_intersection": true,
+        "hover_clear": true,
+        "forward45_clear": false,
+        "alignment_obstacle_lower_m": 0.06656921175476184
+      },
+      "synchronous_forward_path_clear": false,
+      "cruise_path_clear_from_hover": {
+        "-15/-15": false,
+        "-25/-25": false,
+        "-35/-35": false,
+        "-45/-45": false,
+        "-35/-30": false
+      },
+      "geometry_pass": false
+    },
+    "revision": {
+      "pair_min_m": 0.0,
+      "both_forward_pair_m": 0.3818376618407357,
+      "hover_box_pair_m": 0.036015516115102106,
+      "spacing_m": 0.7,
+      "offset_z_m": 0.16000000000000003,
+      "first_pair_collision_deg": [
+        -19.0,
+        0.0
+      ],
+      "spacing_vs_height": [
+        {
+          "dz_m": 0.16,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.17,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.18,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.19,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.2,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.21,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.22,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.22999999999999998,
+          "min_spacing_within_sweep_m": 0.7
+        },
+        {
+          "dz_m": 0.24,
+          "min_spacing_within_sweep_m": 0.7
+        }
+      ],
+      "packaging": {
+        "cargo_wall_m": 0.01342184741644531,
+        "battery": {
+          "center_m": [
+            1.08,
+            0.0,
+            0.25
+          ],
+          "wall_clearance_m": 0.016894555945138334
+        },
+        "battery_trials": [
+          {
+            "center_m": [
+              0.225,
+              0.0,
+              0.2
+            ],
+            "wall_clearance_m": -0.005412046623100061
+          },
+          {
+            "center_m": [
+              0.225,
+              0.0,
+              0.225
+            ],
+            "wall_clearance_m": 0.009098743096905514
+          },
+          {
+            "center_m": [
+              0.225,
+              0.0,
+              0.25
+            ],
+            "wall_clearance_m": -0.0018024089159653922
+          },
+          {
+            "center_m": [
+              1.08,
+              0.0,
+              0.2
+            ],
+            "wall_clearance_m": -0.013852529599740634
+          },
+          {
+            "center_m": [
+              1.08,
+              0.0,
+              0.225
+            ],
+            "wall_clearance_m": 0.007256701538444654
+          },
+          {
+            "center_m": [
+              1.08,
+              0.0,
+              0.25
+            ],
+            "wall_clearance_m": 0.016894555945138334
+          },
+          {
+            "center_m": [
+              1.085,
+              0.0,
+              0.2
+            ],
+            "wall_clearance_m": -0.019020558760222475
+          },
+          {
+            "center_m": [
+              1.085,
+              0.0,
+              0.225
+            ],
+            "wall_clearance_m": 0.0019869444522630786
+          },
+          {
+            "center_m": [
+              1.085,
+              0.0,
+              0.25
+            ],
+            "wall_clearance_m": 0.0121443325575262
+          },
+          {
+            "center_m": [
+              1.09,
+              0.0,
+              0.2
+            ],
+            "wall_clearance_m": -0.0241885879207048
+          },
+          {
+            "center_m": [
+              1.09,
+              0.0,
+              0.225
+            ],
+            "wall_clearance_m": -0.0035356199944169137
+          },
+          {
+            "center_m": [
+              1.09,
+              0.0,
+              0.25
+            ],
+            "wall_clearance_m": 0.00728653533782303
+          },
+          {
+            "center_m": [
+              1.095,
+              0.0,
+              0.2
+            ],
+            "wall_clearance_m": -0.02935661708118663
+          },
+          {
+            "center_m": [
+              1.095,
+              0.0,
+              0.225
+            ],
+            "wall_clearance_m": -0.009058475985185804
+          },
+          {
+            "center_m": [
+              1.095,
+              0.0,
+              0.25
+            ],
+            "wall_clearance_m": 0.0024277007587045762
+          }
+        ],
+        "side_withdrawal_clear": false,
+        "assumed_wall_m": 0.005,
+        "cargo_center_m": [
+          0.65,
+          0.0,
+          0.24
+        ],
+        "cg_change_for_empty_cg_at_nominal_m": 0.0,
+        "cg_change_if_empty_cg_offset_25mm_m": 0.005813953488372093,
+        "cg_certified": false,
+        "strake_offset_design_study": [
+          {
+            "shift_m": 0.0,
+            "withdrawal_clear": false,
+            "airbag_overlap": true
+          },
+          {
+            "shift_m": -0.01,
+            "withdrawal_clear": false,
+            "airbag_overlap": true
+          },
+          {
+            "shift_m": -0.02,
+            "withdrawal_clear": false,
+            "airbag_overlap": true
+          },
+          {
+            "shift_m": -0.03,
+            "withdrawal_clear": false,
+            "airbag_overlap": true
+          },
+          {
+            "shift_m": -0.04,
+            "withdrawal_clear": true,
+            "airbag_overlap": true
+          },
+          {
+            "shift_m": -0.05,
+            "withdrawal_clear": true,
+            "airbag_overlap": true
+          }
+        ],
+        "stowed_airbag_strake_clear": false
+      },
+      "front": {
+        "hub_m": [
+          0.3,
+          0.0,
+          0.86
+        ],
+        "oe_alignment_deg": -28.673146489434995,
+        "oe_target_deg": -18.0,
+        "safe_interval_deg": [
+          -18.0,
+          38.5
+        ],
+        "oe_clear": false,
+        "oe_offset_m": 0.1350989043033374,
+        "plus90_offset_m": 0.64,
+        "plus90_intersection": true,
+        "hover_clear": true,
+        "forward45_clear": true,
+        "alignment_obstacle_lower_m": 0.4036023252298773
+      },
+      "rear": {
+        "hub_m": [
+          1.0,
+          0.0,
+          1.02
+        ],
+        "oe_alignment_deg": 23.629377730656817,
+        "oe_target_deg": 23.629377730656817,
+        "safe_interval_deg": [
+          -18.0,
+          90.0
+        ],
+        "oe_clear": true,
+        "oe_offset_m": 5.551115123125783e-17,
+        "plus90_offset_m": 0.8,
+        "plus90_intersection": false,
+        "hover_clear": true,
+        "forward45_clear": true,
+        "alignment_obstacle_lower_m": 0.4842198751092116
+      },
+      "synchronous_forward_path_clear": false,
+      "cruise_path_clear_from_hover": {
+        "-15/-15": false,
+        "-25/-25": false,
+        "-35/-35": false,
+        "-45/-45": false,
+        "-35/-30": false
+      },
+      "geometry_pass": false
+    }
+  },
+  "scope": "Rigid nominal surfaces at fixed hub height; no deflection, tolerances or as-built CG."
+}

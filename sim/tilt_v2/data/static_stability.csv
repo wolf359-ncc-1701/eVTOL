@@ -1,0 +1,9 @@
+configuration,speed_mps,cm_per_rad,qualified_points
+original,12,0.6160186779551512,4
+original,16,0.6160852588194021,4
+original,20,0.6163103499932027,4
+original,25,0.6161961426625386,4
+revision,12,,0
+revision,16,,0
+revision,20,,0
+revision,25,,1

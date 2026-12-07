@@ -1,0 +1,412 @@
+{
+  "geometry_source": "geometry_summary.json",
+  "cg_m": [
+    0.65,
+    0.0,
+    0.22
+  ],
+  "plot_configuration": "revision",
+  "physical_installation_optimum_deg": null,
+  "mount_sweep_deg": [
+    0,
+    50,
+    0.25
+  ],
+  "eligible_mount_deg": [
+    15.0,
+    45.0
+  ],
+  "declared_signed_tilt_travel_deg": [
+    -45.0,
+    90.0
+  ],
+  "axis_convention": "x aft, y starboard, z up; positive rotor angle points aft; negative angle points forward; both motor cant angles are outboard in xz",
+  "joint_assumptions": {
+    "split_error_deg_per_stage": 2,
+    "fork_phase_error_deg": 5,
+    "coaxial_joint_ripple_pct": 0,
+    "coaxial_articulated_joint_loss_pct": 0,
+    "note": "Coaxial result covers the transmission joint only and requires nacelle travel and obstruction clearance. No component ratings or measured efficiency were supplied.",
+    "loss_expression_by_stage": "1 - eta = base + angle_multiplier * sin(stage_angle)^2",
+    "loss_sensitivity_base_and_angle_multiplier": {
+      "low": [
+        0.002,
+        0.004
+      ],
+      "mid": [
+        0.006,
+        0.01
+      ],
+      "high": [
+        0.012,
+        0.02
+      ]
+    },
+    "torsion": "speed harmonic is a kinematic excitation; no stiffness, modal or fatigue prediction"
+  },
+  "single_joint_at_45_deg": {
+    "speed_ratio_min": 0.7071067811865475,
+    "speed_ratio_max": 1.4142135623730951,
+    "max_min_ratio": 2.0,
+    "two_per_rev_amplitude_pct": 34.314575050761995,
+    "ripple_frequency_hz_at_b0": 54.94028635532227
+  },
+  "cases": {
+    "original": {
+      "sweeps": {
+        "nominal_90": {
+          "kinematic_minimax_mount_deg": 22.5,
+          "worst_total_joint_deg": 67.5,
+          "worst_stage_deg": 33.75,
+          "limiting_conditions": [
+            "front:oei_outward_90",
+            "rear:forward_45",
+            "rear:oei_outward_90"
+          ],
+          "declared_travel_pass": false,
+          "all_paths_geometry_clear": false,
+          "stage_limit_sensitivity_number_eligible_mounts": {
+            "25": 0,
+            "30": 0,
+            "35": 21,
+            "40": 81
+          },
+          "status": "no demonstrated physical feasibility",
+          "physical_optimum_deg": null
+        },
+        "cg_outward": {
+          "kinematic_minimax_mount_deg": 15.0,
+          "worst_total_joint_deg": 60.0,
+          "worst_stage_deg": 30.0,
+          "limiting_conditions": [
+            "rear:forward_45"
+          ],
+          "declared_travel_pass": false,
+          "all_paths_geometry_clear": false,
+          "stage_limit_sensitivity_number_eligible_mounts": {
+            "25": 0,
+            "30": 1,
+            "35": 41,
+            "40": 81
+          },
+          "status": "no demonstrated physical feasibility",
+          "physical_optimum_deg": null
+        },
+        "cg_alternative_inward": {
+          "kinematic_minimax_mount_deg": 15.0,
+          "worst_total_joint_deg": 157.1250163489018,
+          "worst_stage_deg": 78.5625081744509,
+          "limiting_conditions": [
+            "rear:oei_aligned_inward"
+          ],
+          "declared_travel_pass": false,
+          "all_paths_geometry_clear": false,
+          "stage_limit_sensitivity_number_eligible_mounts": {
+            "25": 0,
+            "30": 0,
+            "35": 0,
+            "40": 0
+          },
+          "status": "no demonstrated physical feasibility",
+          "physical_optimum_deg": null
+        }
+      },
+      "rotors": {
+        "front": [
+          {
+            "condition": "hover",
+            "rotor_target_deg": 0.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": true,
+            "cg_arm_m": 0.35000000000000003
+          },
+          {
+            "condition": "forward_15",
+            "rotor_target_deg": -15.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": true,
+            "cg_arm_m": 0.26301651612144294
+          },
+          {
+            "condition": "forward_25",
+            "rotor_target_deg": -25.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.19464842955802464
+          },
+          {
+            "condition": "forward_35",
+            "rotor_target_deg": -35.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.12036604895934377
+          },
+          {
+            "condition": "forward_45",
+            "rotor_target_deg": -45.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.04242640687119284
+          },
+          {
+            "condition": "oei_outward_90",
+            "rotor_target_deg": -90.0,
+            "in_declared_travel": false,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.29000000000000004
+          },
+          {
+            "condition": "oei_aligned_outward",
+            "rotor_target_deg": -50.355825042855194,
+            "in_declared_travel": false,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 2.7755575615628914e-17
+          },
+          {
+            "condition": "oei_aligned_inward",
+            "rotor_target_deg": 129.6441749571448,
+            "in_declared_travel": false,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 1.6653345369377348e-16
+          }
+        ],
+        "rear": [
+          {
+            "condition": "hover",
+            "rotor_target_deg": 0.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": true,
+            "cg_arm_m": 0.35
+          },
+          {
+            "condition": "forward_15",
+            "rotor_target_deg": -15.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": true,
+            "cg_arm_m": 0.45454260949730824
+          },
+          {
+            "condition": "forward_25",
+            "rotor_target_deg": -25.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.5073859432461423
+          },
+          {
+            "condition": "forward_35",
+            "rotor_target_deg": -35.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.5448126118591179
+          },
+          {
+            "condition": "forward_45",
+            "rotor_target_deg": -45.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.5656854249492381
+          },
+          {
+            "condition": "oei_outward_90",
+            "rotor_target_deg": 90.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.45000000000000007
+          },
+          {
+            "condition": "oei_aligned_outward",
+            "rotor_target_deg": 37.8749836510982,
+            "in_declared_travel": true,
+            "contiguous_path_clear": true,
+            "cg_arm_m": 0.0
+          },
+          {
+            "condition": "oei_aligned_inward",
+            "rotor_target_deg": -142.1250163489018,
+            "in_declared_travel": false,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 2.7755575615628914e-16
+          }
+        ]
+      }
+    },
+    "revision": {
+      "sweeps": {
+        "nominal_90": {
+          "kinematic_minimax_mount_deg": 22.5,
+          "worst_total_joint_deg": 67.5,
+          "worst_stage_deg": 33.75,
+          "limiting_conditions": [
+            "front:oei_outward_90",
+            "rear:forward_45",
+            "rear:oei_outward_90"
+          ],
+          "declared_travel_pass": false,
+          "all_paths_geometry_clear": false,
+          "stage_limit_sensitivity_number_eligible_mounts": {
+            "25": 0,
+            "30": 0,
+            "35": 21,
+            "40": 81
+          },
+          "status": "no demonstrated physical feasibility",
+          "physical_optimum_deg": null
+        },
+        "cg_outward": {
+          "kinematic_minimax_mount_deg": 15.0,
+          "worst_total_joint_deg": 60.0,
+          "worst_stage_deg": 30.0,
+          "limiting_conditions": [
+            "rear:forward_45"
+          ],
+          "declared_travel_pass": true,
+          "all_paths_geometry_clear": false,
+          "stage_limit_sensitivity_number_eligible_mounts": {
+            "25": 0,
+            "30": 1,
+            "35": 41,
+            "40": 81
+          },
+          "status": "no demonstrated physical feasibility",
+          "physical_optimum_deg": null
+        },
+        "cg_alternative_inward": {
+          "kinematic_minimax_mount_deg": 15.0,
+          "worst_total_joint_deg": 171.3706222693432,
+          "worst_stage_deg": 85.6853111346716,
+          "limiting_conditions": [
+            "rear:oei_aligned_inward"
+          ],
+          "declared_travel_pass": false,
+          "all_paths_geometry_clear": false,
+          "stage_limit_sensitivity_number_eligible_mounts": {
+            "25": 0,
+            "30": 0,
+            "35": 0,
+            "40": 0
+          },
+          "status": "no demonstrated physical feasibility",
+          "physical_optimum_deg": null
+        }
+      },
+      "rotors": {
+        "front": [
+          {
+            "condition": "hover",
+            "rotor_target_deg": 0.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": true,
+            "cg_arm_m": 0.35000000000000003
+          },
+          {
+            "condition": "forward_15",
+            "rotor_target_deg": -15.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": true,
+            "cg_arm_m": 0.17242985033556069
+          },
+          {
+            "condition": "forward_25",
+            "rotor_target_deg": -25.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.046732037948779837
+          },
+          {
+            "condition": "forward_35",
+            "rotor_target_deg": -35.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.08038570376352233
+          },
+          {
+            "condition": "forward_45",
+            "rotor_target_deg": -45.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.2050609665440988
+          },
+          {
+            "condition": "oei_outward_90",
+            "rotor_target_deg": -90.0,
+            "in_declared_travel": false,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.64
+          },
+          {
+            "condition": "oei_aligned_outward",
+            "rotor_target_deg": -28.673146489434995,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.0
+          },
+          {
+            "condition": "oei_aligned_inward",
+            "rotor_target_deg": 151.326853510565,
+            "in_declared_travel": false,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 1.1102230246251565e-16
+          }
+        ],
+        "rear": [
+          {
+            "condition": "hover",
+            "rotor_target_deg": 0.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": true,
+            "cg_arm_m": 0.35
+          },
+          {
+            "condition": "forward_15",
+            "rotor_target_deg": -15.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": true,
+            "cg_arm_m": 0.5451292752831904
+          },
+          {
+            "condition": "forward_25",
+            "rotor_target_deg": -25.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.655302334855387
+          },
+          {
+            "condition": "forward_35",
+            "rotor_target_deg": -35.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.745564364581984
+          },
+          {
+            "condition": "forward_45",
+            "rotor_target_deg": -45.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 0.8131727983645298
+          },
+          {
+            "condition": "oei_outward_90",
+            "rotor_target_deg": 90.0,
+            "in_declared_travel": true,
+            "contiguous_path_clear": true,
+            "cg_arm_m": 0.8
+          },
+          {
+            "condition": "oei_aligned_outward",
+            "rotor_target_deg": 23.629377730656817,
+            "in_declared_travel": true,
+            "contiguous_path_clear": true,
+            "cg_arm_m": 5.551115123125783e-17
+          },
+          {
+            "condition": "oei_aligned_inward",
+            "rotor_target_deg": -156.3706222693432,
+            "in_declared_travel": false,
+            "contiguous_path_clear": false,
+            "cg_arm_m": 5.551115123125783e-17
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,63 @@
+Sref = 0.38000000000000006 
+Cref = 0.90000000000000002 
+Bref = 0.56000000000000005 
+X_cg = 0.65000000000000013 
+Y_cg = 0 
+Z_cg = 0.22000000000000003 
+Mach = 0.058800000000000012 
+AoA = 0, 4, 8 
+Beta = 0 
+ReCref = 10000000 
+Vinf = 20 
+Vref = 20 
+Mref = 0.29999999999999999 
+Rho = 1.2249999999999999 
+StallModel = 0 
+Clo2D = 0 
+CLMax2D = 1 
+Symmetry = 0 
+FreezeMultiPoleAtIteration = 10000 
+FreezeWakeAtIteration = 10000 
+FreezeWakeRootVortices = 0 
+ImplicitWake = 0 
+ImplicitWakeStartIteration = 0 
+FarDist = -1 
+NumWakeNodes = 8 
+WakeIters = 5 
+WakeRelax = 1 
+ForwardGMRESConvergenceFactor = 1 
+AdjointGMRESConvergenceFactor = 1 
+NonLinearConvergenceFactor = 1 
+CoreSizeFactor = 1 
+FarAway = 5 
+UpdateMatrixPreconditioner = 0 
+UseWakeNodeMatrixPreconditioner = 0 
+Write2DFEMFile = 0 
+WriteTecplotFile = 0 
+NumberOfControlGroups = 0 
+NumberOfRotors = 2 
+PropElement_1
+1
+0.30000000000000004 0 0.51000000000000001 
+-0.57357643635104605 0 0.81915204428899169 
+0.51000000000000001 
+0.10200000000000001 
+-2000 
+0.40000000000000002 
+0.59999999999999998 
+PropElement_2
+2
+1 0 0.67000000000000015 
+-0.57357643635104605 0 0.81915204428899169 
+0.51000000000000001 
+0.10200000000000001 
+-2000 
+0.40000000000000002 
+0.59999999999999998 
+NumberofSurveyPoints = 0 
+QuadTreeBufferLevels = 0 
+NumberOfQuadTrees = 1 
+1 2 0 
+NumberOfInlets = 0 
+NumberOfNozzles = 0 
+VSP_StabilityType = 0 

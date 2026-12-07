@@ -1,0 +1,6 @@
+case,qualified_points,cm_per_rad
+x28_h15,4,0.7273946726151157
+x40_h15,4,0.6512357563973797
+x46_h15,0,
+refine_mesh2,4,0.6791104239132131
+nominal_at_refine_angles,0,

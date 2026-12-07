@@ -1,0 +1,116 @@
+{
+  "geometry": {
+    "length_m": 1.3,
+    "fuselage_width_m": 0.38,
+    "fuselage_height_m": 0.24,
+    "strake_span_m": 0.84,
+    "strake_z_m": 0.355,
+    "cargo_door_z_top_m": 0.35,
+    "side_withdrawal_clear": true,
+    "vtail_x_m": 1.06,
+    "vtail_dihedral_deg": 28.0,
+    "vtail_span_m": 0.34,
+    "x_cg_m": 0.61,
+    "z_cg_m": 0.22
+  },
+  "stability_20mps": {
+    "full_airframe": {
+      "dcl_per_rad": 2.414981170775505,
+      "dcm_per_rad": -0.06867898218231976,
+      "static_margin": 0.028425860731683603
+    },
+    "body_only": {
+      "dcl_per_rad": -0.00113139815753596,
+      "dcm_per_rad": 1.0608725137444817,
+      "static_margin": 898.9949920427093
+    }
+  },
+  "interference_20mps_aoa4": [
+    {
+      "tilt_deg": -15.0,
+      "u_both_mps": 6.36445248496958,
+      "u_rear_only_mps": 5.402170877346286,
+      "delta_inflow_mps": 0.9622816076232938,
+      "rear_thrust_loss_pct": 36.42479901220013
+    },
+    {
+      "tilt_deg": -25.0,
+      "u_both_mps": 9.35368657404567,
+      "u_rear_only_mps": 8.393118573840544,
+      "delta_inflow_mps": 0.9605680002051251,
+      "rear_thrust_loss_pct": 36.35993462603902
+    },
+    {
+      "tilt_deg": -35.0,
+      "u_both_mps": 12.194601396776173,
+      "u_rear_only_mps": 11.373992641746776,
+      "delta_inflow_mps": 0.8206087550293972,
+      "rear_thrust_loss_pct": 31.06212228603549
+    },
+    {
+      "tilt_deg": -45.0,
+      "u_both_mps": 14.854951997547753,
+      "u_rear_only_mps": 14.1637804569309,
+      "delta_inflow_mps": 0.6911715406168533,
+      "rear_thrust_loss_pct": 26.16259549229295
+    }
+  ],
+  "cruise_trim_summary": {
+    "v20_b0": {
+      "configuration": "b0_fixed",
+      "speed_mps": 20.0,
+      "body_alpha_deg": -23.643081665723336,
+      "tilt_deg": 0.0,
+      "front_thrust_n": 32.215678152897354,
+      "rear_thrust_n": 25.60733391643719,
+      "body_lift_n": -10.80083677858924,
+      "body_drag_n": 23.18922210476956,
+      "body_lift_share_pct": -25.613461341524992,
+      "electrical_power_w": 905.9297428224945,
+      "wh_per_km": 12.582357539201313,
+      "residual_max": 1.2324363751758938e-11
+    },
+    "v20_v3": {
+      "configuration": "tilt_lifting_body",
+      "speed_mps": 20.0,
+      "body_alpha_deg": 2.0,
+      "tilt_deg": -28.800919030703966,
+      "front_thrust_n": 24.365900861672124,
+      "rear_thrust_n": 3.762994519047294,
+      "body_lift_n": 17.061345329416497,
+      "body_drag_n": 12.683089896317398,
+      "body_lift_share_pct": 40.45983825028199,
+      "electrical_power_w": 545.3989332200711,
+      "wh_per_km": 7.574985183612098,
+      "residual_max": 7.68565072695182e-11
+    },
+    "v18_b0": {
+      "configuration": "b0_fixed",
+      "speed_mps": 18.0,
+      "body_alpha_deg": -20.13147300513414,
+      "tilt_deg": 0.0,
+      "front_thrust_n": 29.589135604519196,
+      "rear_thrust_n": 23.519569326669103,
+      "body_lift_n": -7.695451424232772,
+      "body_drag_n": 18.278714770737693,
+      "body_lift_share_pct": -18.24924786854476,
+      "electrical_power_w": 704.9237696931089,
+      "wh_per_km": 10.878453236004766,
+      "residual_max": 7.105427357601002e-15
+    },
+    "v18_v3": {
+      "configuration": "tilt_lifting_body",
+      "speed_mps": 18.0,
+      "body_alpha_deg": 2.0,
+      "tilt_deg": -21.919908153875966,
+      "front_thrust_n": 23.87592562990213,
+      "rear_thrust_n": 6.27703743351709,
+      "body_lift_n": 13.819689716827364,
+      "body_drag_n": 10.273302816017093,
+      "body_lift_share_pct": 32.77246898272841,
+      "electrical_power_w": 453.47539316950036,
+      "wh_per_km": 6.998077055084883,
+      "residual_max": 5.899947197463007e-12
+    }
+  }
+}
