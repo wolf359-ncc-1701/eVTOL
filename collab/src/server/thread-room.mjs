@@ -1,6 +1,7 @@
 import { db, one, rows, run, uid, hash } from './store.mjs';
 import { publicAnswer } from '../providers/public-answer.mjs';
 import { builtinAgents, isControlOutput } from '../runtime/agent-runtime.mjs';
+import { enabledAgentNames } from './agent-availability.mjs';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS room_thread_meta(thread TEXT PRIMARY KEY, createdBy TEXT, parentThread TEXT, forkMessage INTEGER);
@@ -144,8 +145,10 @@ export function roomMembers() {
     role: x.role,
     online: Date.now() - x.seen < 30000,
     agents: [
-      ...(x.name === primary ? builtinAgents : []),
-      ...workers.filter((w) => same(w.member, x.name)).map((w) => w.agent),
+      ...(x.name === primary ? enabledAgentNames(builtinAgents) : []),
+      ...workers
+        .filter((w) => same(w.member, x.name) && enabledAgentNames([w.agent]).length)
+        .map((w) => w.agent),
     ],
   }));
 }

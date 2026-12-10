@@ -1,4 +1,5 @@
 import { routerAgents } from '../runtime/agent-runtime.mjs';
+import { configuredDisabledAgents } from './agent-availability.mjs';
 import { one, run } from './store.mjs';
 import { getCapabilities, validOutputLimit } from '../providers/capabilities.mjs';
 
@@ -49,6 +50,7 @@ export function updateWorkerCaps(name, raw) {
   );
 }
 export async function available(agent, owner) {
+  if (configuredDisabledAgents().has(agent)) return plain;
   let caps = plain;
   if (agent === 'codex' || routerAgents.includes(agent))
     caps = cleanCaps(await getCapabilities(agent));

@@ -185,6 +185,7 @@ async function browserForRelease() {
 }
 
 async function routerForRelease() {
+  if (!routerAgents.length) return {};
   let key = process.env.LOCAL_ROUTER_API_KEY;
   if (!key) {
     try {

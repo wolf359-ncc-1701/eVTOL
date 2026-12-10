@@ -39,6 +39,11 @@ import { connectRepository, repository } from './repository.mjs';
 import { getMetrics } from './metrics.mjs';
 import { workerKit } from './worker-kit.mjs';
 import {
+  availableAgent,
+  enabledAgentNames,
+  configuredDisabledAgents,
+} from './agent-availability.mjs';
+import {
   roomThreads,
   roomMessages,
   roomMembers,
@@ -201,6 +206,8 @@ async function handle(req, res) {
     return bridgeChat(req, res, me, json);
   }
   if (me.role === 'worker') {
+    if (!availableAgent(me.name.toLowerCase()))
+      bad(403, '此执行器已停用。请联系主持人恢复。');
     if (builtinAgents.includes(me.name.toLowerCase()))
       bad(403, 'Built-in agents cannot use worker credentials.');
     if (!p.startsWith('/api/worker/')) bad(403, '执行器凭据只可领取其任务');
@@ -641,8 +648,10 @@ async function handle(req, res) {
       members: roomMembers(),
       threads: roomThreads(me),
       agents: [
-        ...builtinAgents.map((name) => ({ name, online: null })),
-        ...rows("SELECT name,seen FROM persons WHERE role='worker'").map((x) => ({
+        ...enabledAgentNames(builtinAgents).map((name) => ({ name, online: null })),
+        ...rows("SELECT name,seen FROM persons WHERE role='worker'")
+          .filter((x) => enabledAgentNames([x.name]).length)
+          .map((x) => ({
           name: x.name,
           online: Date.now() - x.seen < 30000,
         })),
@@ -892,9 +901,19 @@ http
   .listen(port, '127.0.0.1', () => {
     // A failed second launch must never interrupt the active room. Remote workers can reconnect.
     run(
-      `UPDATE tasks SET status='interrupted' WHERE status='running' AND agent IN (${builtinAgents.map(() => '?').join(',')})`,
-      ...builtinAgents,
+      `UPDATE tasks SET status='interrupted' WHERE status='running' AND agent IN (${enabledAgentNames(builtinAgents).map(() => '?').join(',')})`,
+      ...enabledAgentNames(builtinAgents),
     );
+    for (const name of configuredDisabledAgents()) {
+      run(
+        "UPDATE tasks SET status='interrupted' WHERE status='running' AND agent=?",
+        name,
+      );
+      run(
+        "UPDATE tasks SET status='cancelled' WHERE status IN ('queued','approval') AND agent=?",
+        name,
+      );
+    }
     console.log(
       'Project room ' + release.version + ' listening on loopback port ' + port,
     );

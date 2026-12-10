@@ -41,6 +41,7 @@ import {
   publishArtifact,
 } from './artifact-factory.mjs';
 import { activity, withActivity, sendRoomText } from '../server/activity.mjs';
+import { availableAgent } from '../server/agent-availability.mjs';
 
 export const models = routerAgents;
 const active = new Map();
@@ -76,7 +77,8 @@ export function setTaskLive(t, partial, { reset = false } = {}) {
 const local = (name) => models.includes(name) || name === 'codex';
 export function known(name) {
   return (
-    local(name) || !!one("SELECT name FROM persons WHERE name=? AND role='worker'", name)
+    availableAgent(name) &&
+    (local(name) || !!one("SELECT name FROM persons WHERE name=? AND role='worker'", name))
   );
 }
 export const tasks = () =>
@@ -826,6 +828,7 @@ function lookupDelivery(t) {
   return true;
 }
 export function claim(agent) {
+  if (!availableAgent(agent)) return null;
   const t = claimNext(agent);
   if (t) {
     activity(t, { type: 'session.start', label: '执行器已领取任务', outcome: 'running' });

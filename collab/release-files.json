@@ -49,6 +49,8 @@
   "src/server/store.mjs",
   "src/server/task-events.mjs",
   "src/server/task-options.mjs",
+  "src/server/agent-availability.mjs",
+  "tests/agent-availability.e2e.test.mjs",
   "src/server/task-scheduling.mjs",
   "src/server/thread-room.mjs",
   "src/server/worker-kit.mjs",
