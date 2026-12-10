@@ -89,6 +89,14 @@ Open WebUI 是可选的本机入口，见 webui/README.md。它的 project-codex
 
 同一讨论可以同时派给 `@opus` 和 `@sonnet`。例如发送 `@opus 阅读已选附件，交付一份 Markdown 摘要`。这两个内置智能体使用本机路由，主持人无需创建远端 worker。思考程度只显示当前路由公布的档位。计划模式可以读取资料，执行模式才允许生成附件。默认 Chat 协议会流式返回公开正文。手动指定 Responses 时，上游标为 `commentary` 的片段不会被当作最终正文提前展示。
 
+## OpenVSP
+
+主持人可通过环境变量 `COLLAB_OPENVSP_EXE` 指定官方 OpenVSP 安装里的 `vspscript.exe` 绝对路径。也可把该路径写入宿主的数据目录 `openvsp-path.txt`。此配置文件留在服务器上。
+
+成员先选内置智能体，在输入框的「选择插件」中勾选 OpenVSP，再描述需要的模型。比如 `@hydrogen 创建一个叫试验模型.vsp3 的文件，包含一个长 4 个模型单位的 POD，以及一片沿 X 轴移动 2 个单位的 WING`。可以设置 POD、FUSELAGE、WING 的位置、旋转和整体缩放，并单独设置 POD 长度。一次最多创建 8 个组件。生成的 `.vsp3` 会作为群聊附件交付。插件限执行模式，支持受限工具模式的内置 Codex 和本机路由智能体。
+
+该工具创建新的几何文件。已有模型的编辑、气动求解和控制桌面界面需要单独接入。
+
 ## 开发与测试
 
 在本目录运行 `npm test`。发布前运行 `npm run test:release`，所需的模型、浏览器及文档读取环境见[发布流程](./RELEASING.md)。

@@ -15,6 +15,9 @@ const serverPath = fileURLToPath(new URL('../server.mjs', import.meta.url));
 const models = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5' };
 const offset = 4200;
 const liveEnabled = process.env.ROOM_LIVE_ACCEPTANCE === '1';
+const configuredDisabled = new Set(
+  (process.env.COLLAB_DISABLED_AGENTS || '').split(',').filter(Boolean),
+);
 
 async function bind(server) {
   server.listen(0, '127.0.0.1');
@@ -439,8 +442,9 @@ test(
   { timeout: 40_000 },
   async (t) => exercise(false, t),
 );
-test(
-  'real @opus and @sonnet complete concurrent authenticated room deliveries',
-  { timeout: 190_000, skip: !liveEnabled },
-  async (t) => exercise(true, t),
-);
+if (liveEnabled && !configuredDisabled.has('opus') && !configuredDisabled.has('sonnet'))
+  test(
+    'real @opus and @sonnet complete concurrent authenticated room deliveries',
+    { timeout: 190_000 },
+    async (t) => exercise(true, t),
+  );

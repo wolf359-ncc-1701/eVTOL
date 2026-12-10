@@ -1,3 +1,4 @@
+import { openVspExecutable, openVspPlugin } from './openvsp.mjs';
 import { routerAgents } from '../runtime/agent-runtime.mjs';
 import { configuredDisabledAgents } from './agent-availability.mjs';
 import { one, run } from './store.mjs';
@@ -58,11 +59,17 @@ export async function available(agent, owner) {
     const c = one('SELECT capabilities FROM worker_capabilities WHERE name=?', agent);
     if (c) caps = JSON.parse(c.capabilities);
   }
+  const hosted = routerAgents.includes(agent)
+    ? process.env.COLLAB_LEGACY_TOOLS !== '1'
+    : agent === 'codex' && process.env.COLLAB_NATIVE_CODEX !== '1';
+  const plugins = owner
+    ? caps.plugins.filter((plugin) => plugin.id !== openVspPlugin.id)
+    : [];
   return {
     ...caps,
     outputLimit: caps.adapter !== 'codex' && caps.outputLimit === true,
     canAuto: owner && caps.canAuto,
-    plugins: owner ? caps.plugins : [],
+    plugins: hosted && openVspExecutable() ? [...plugins, openVspPlugin] : plugins,
   };
 }
 export async function selectOptions(agent, v, owner) {

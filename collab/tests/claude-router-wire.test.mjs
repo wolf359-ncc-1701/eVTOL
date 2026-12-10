@@ -8,6 +8,9 @@ import test from 'node:test';
 import { requestModel } from '../src/providers/provider-response.mjs';
 
 const live = process.env.ROOM_LIVE_ACCEPTANCE === '1';
+const configuredDisabled = new Set(
+  (process.env.COLLAB_DISABLED_AGENTS || '').split(',').filter(Boolean),
+);
 const base = 'http://127.0.0.1:8045';
 const models = ['opus', 'sonnet'].flatMap((family) =>
   ['', '-low', '-medium', '-high'].map((effort) => `claude-${family}-5-5${effort}`),
@@ -383,10 +386,11 @@ async function roundTrip(model, wire, key, record) {
   );
 }
 
-test(
-  'Claude aliases correlate native receipts on both protocols and stream public final text where available',
-  { skip: !live, concurrency: 3, timeout: 600_000 },
-  async (t) => {
+if (live && (!configuredDisabled.has('opus') || !configuredDisabled.has('sonnet')))
+  test(
+    'Claude aliases correlate native receipts on both protocols and stream public final text where available',
+    { concurrency: 3, timeout: 600_000 },
+    async (t) => {
     const key = await credentials();
     const original = globalThis.fetch;
     globalThis.fetch = observeTransport(original);

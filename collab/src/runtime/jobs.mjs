@@ -1,6 +1,10 @@
+import { openVspExecutable, openVspTool, openVspPlugin } from '../server/openvsp.mjs';
 import { claimNext } from '../server/task-scheduling.mjs';
 import { publishTaskSnapshot, publishTaskTerminal } from '../server/task-events.mjs';
-import { createTaskArtifact } from '../server/artifact-receipts.mjs';
+import {
+  createOpenVspArtifact,
+  createTaskArtifact,
+} from '../server/artifact-receipts.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -660,7 +664,10 @@ async function execute(t) {
     const codexSettings = {
       cwd,
       signal,
-      options,
+      options: {
+        ...options,
+        plugins: options.plugins?.filter((id) => id !== openVspPlugin.id),
+      },
       onUsage,
       onPartial,
       onSummary,
@@ -680,10 +687,25 @@ async function execute(t) {
     if (writeOutputs) {
       scopedContext.instruction += '\n可交付文件请放在当前项目 outputs 目录的第一层。';
     }
+    let openVsp;
+    if (
+      !native &&
+      options.mode !== 'plan' &&
+      options.plugins?.includes(openVspPlugin.id)
+    ) {
+      const executable = openVspExecutable();
+      if (!executable) throw Error('OpenVSP 连接不可用。请联系主持人检查安装。');
+      openVsp = {
+        definition: openVspTool,
+        create: (input, callId) =>
+          createOpenVspArtifact(t, callId, input, executable, signal),
+      };
+    }
     const answer = await runRoomSession({
       profile,
       ctx: scopedContext,
       createArtifact: (args, callId) => createTaskArtifact(t, args, callId),
+      openVsp,
       scope,
       signal,
       formats,

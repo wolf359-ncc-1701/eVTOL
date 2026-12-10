@@ -1,3 +1,4 @@
+import { buildOpenVspModel, normalizeOpenVspRequest } from './openvsp.mjs';
 import { activity } from './activity.mjs';
 import {
   renderExplicitArtifact,
@@ -156,4 +157,47 @@ export function createTaskArtifact(task, input, callId) {
   }
   emit({ type: 'tool.end', label: '已生成交付文件', outcome: 'ok' });
   return result;
+}
+
+export async function createOpenVspArtifact(task, callId, input, executable, signal) {
+  if (!/^[-\w.:]{1,256}$/.test(callId)) throw Error('工具调用编号无效。');
+  const current = currentArtifactTask(task.id);
+  const request = normalizeOpenVspRequest(input);
+  const fingerprint = hash(JSON.stringify(['openvsp', request]));
+  const prior = previousTaskArtifact(current.id, callId, fingerprint);
+  if (prior) return prior;
+  const emit = (entry) => activity(current, { tool: 'openvsp.create', callId, ...entry });
+  emit({ type: 'tool.start', label: 'OpenVSP 正在生成模型', outcome: 'running' });
+  try {
+    const bytes = await buildOpenVspModel(executable, request.components, signal);
+    signal?.throwIfAborted();
+    const { result, created } = publishTaskArtifact(
+      current.id,
+      callId,
+      fingerprint,
+      request.filename,
+      bytes,
+    );
+    if (created) {
+      const { filename, fileId } = result;
+      emit({
+        type: 'file.write',
+        label: '已写入 ' + filename,
+        path: filename,
+        outcome: 'ok',
+      });
+      emit({
+        type: 'artifact',
+        label: '已交付 ' + filename,
+        path: filename,
+        fileId,
+        outcome: 'ok',
+      });
+    }
+    emit({ type: 'tool.end', label: 'OpenVSP 模型已生成', outcome: 'ok' });
+    return result;
+  } catch (error) {
+    emit({ type: 'tool.end', label: 'OpenVSP 模型未生成', outcome: 'error' });
+    throw error;
+  }
 }

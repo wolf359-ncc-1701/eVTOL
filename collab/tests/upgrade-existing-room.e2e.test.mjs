@@ -12,7 +12,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const previousVersion = '2026.12.05.12';
+const previousVersion = '2026.12.10.1';
 const sourceFile = 'old-notes.txt';
 const workspaceFile = 'outputs/old-work.txt';
 const roomTitle = 'Preserved synthetic discussion';

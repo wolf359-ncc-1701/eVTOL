@@ -73,7 +73,7 @@
     </form><input type="file" id="upload" multiple hidden></div>
   </main>
   <aside id="details" class="details" aria-label="协作详情"><header class="details-head"><h2>协作详情</h2><button class="icon drawer-close" aria-label="关闭侧栏"><svg><use href="#i-close"/></svg></button></header>
-    <section><div class="section-heading"><h3>成员与智能体</h3><span id="agent-count"></span></div><div id="agents"></div></section>
+    <section><div class="section-heading"><h3>成员与智能体</h3><span id="agent-count"></span><button type="button" id="agent-manage" class="minor" hidden>管理</button></div><div id="agents"></div></section>
     <section><div class="section-heading"><h3>本对话任务</h3><span id="task-count"></span></div><div id="tasks"></div>
       <details class="usage"><summary>如何派工与交接</summary><p>在消息开头写 @名字 即可派工。要明确交接给另一位智能体，请在同一条消息末尾另起一行写 /then。首项任务成功后才会委派下一项。</p><code>@neon 请整理需求
 /then @carbon 请复核上一项结果</code></details></section>

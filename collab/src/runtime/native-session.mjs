@@ -86,6 +86,7 @@ export function createToolExecutor({
   profile,
   signal,
   createArtifact,
+  openVsp,
   emit = () => {},
 }) {
   let writeQueue = Promise.resolve();
@@ -93,6 +94,7 @@ export function createToolExecutor({
     typeof createArtifact === 'function' &&
     profile.mode !== 'plan' &&
     profile.permissions.includes('artifact.create');
+  const canUseOpenVsp = canWriteArtifact && Boolean(openVsp);
   const receipts = new Map();
   const previousReads = new Map();
   let totalCalls = 0;
@@ -129,6 +131,26 @@ export function createToolExecutor({
     });
   }
 
+  if (canUseOpenVsp) tools.push(openVsp.definition);
+
+  async function createVspModel(call) {
+    signal?.throwIfAborted();
+    try {
+      if (typeof call.arguments !== 'string' || Buffer.byteLength(call.arguments) > 16000)
+        throw Error('OpenVSP 参数无效。');
+      return toolMessage(
+        call.id,
+        await openVsp.create(JSON.parse(call.arguments), call.id),
+      );
+    } catch {
+      signal?.throwIfAborted();
+      return toolMessage(call.id, {
+        ok: false,
+        error: 'OpenVSP 未生成模型。请检查组件参数或联系主持人检查安装。',
+      });
+    }
+  }
+
   async function writeArtifact(call) {
     signal?.throwIfAborted();
     try {
@@ -154,6 +176,11 @@ export function createToolExecutor({
   async function executeOne(call) {
     if (call.name === 'artifact_create') {
       const pending = writeQueue.then(() => writeArtifact(call));
+      writeQueue = pending.catch(() => {});
+      return pending;
+    }
+    if (canUseOpenVsp && call.name === openVsp.definition.name) {
+      const pending = writeQueue.then(() => createVspModel(call));
       writeQueue = pending.catch(() => {});
       return pending;
     }

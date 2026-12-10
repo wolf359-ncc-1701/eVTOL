@@ -4,7 +4,7 @@
 
 1. 更新 `release.json` 和 `CHANGELOG.md`。新增源文件要逐项加入 `release-files.json`。不要加入运行数据、附件、日志、密钥、邀请链接或开发者的本机配置。
 2. 使用独立的干净 main 克隆，确认 origin 是指定仓库并执行 `git pull --ff-only`。稀疏克隆可先执行 `git sparse-checkout add collab`。
-3. 在开发目录的 `collab` 下运行以下 PowerShell 命令。需要可用的 Chromium、Playwright、PDF 文字提取器，以及测试用的模型服务和本机 Codex 登录。使用 `OPENAI_TEST_PYTHON` 指定装有 OpenAI SDK 的 Python。浏览器测试支持 `ROOM_PLAYWRIGHT` 和 `ROOM_BROWSER`。项目要求 Node.js 24。真实模型测试会产生用量。测试自己创建隔离房间和合成资料。必须确认浏览器、PDF、四个模型和异机执行器均实际运行，不能用跳过替代。
+3. 在开发目录的 `collab` 下运行以下 PowerShell 命令。需要可用的 Chromium、Playwright、PDF 文字提取器，以及测试用的模型服务和本机 Codex 登录。使用 `OPENAI_TEST_PYTHON` 指定装有 OpenAI SDK 的 Python。浏览器测试支持 `ROOM_PLAYWRIGHT` 和 `ROOM_BROWSER`。OpenVSP 验收需要通过 `COLLAB_OPENVSP_EXE` 指定官方 `vspscript.exe` 的绝对路径。项目要求 Node.js 24。真实模型测试会产生用量。测试自己创建隔离房间和合成资料。必须确认浏览器、PDF、四个模型和异机执行器均实际运行，不能用跳过替代。
 
 ```powershell
 # 指向上一版的只读源码检出；该脚本会用临时目录生成合成房间。

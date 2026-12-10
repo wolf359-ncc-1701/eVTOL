@@ -20,6 +20,9 @@ const sseFrame = (data) =>
 const readMarker = 'Apricot 927';
 const privateRetryText = 'PRIVATE-SSE-RETRY-MARKER';
 const publicDraft = 'Only the first paragraph was drafted.';
+const configuredDisabled = new Set(
+  (process.env.COLLAB_DISABLED_AGENTS || '').split(',').filter(Boolean),
+);
 
 async function retryRouter(res, p, attempt, outcome) {
   if (attempt === 1) {
@@ -420,10 +423,11 @@ test('local model receives a DOCX excerpt and secondary attachment in its Respon
     assert.match(calls[0].p.input, /moss-1736/);
     assert.equal(s.messages[1].reasoningSummary, '公开摘要');
   }));
-test(
-  'live hydrogen sees the synthetic Word document in an isolated room',
-  { skip: process.env.ROOM_LIVE_SMOKE !== '1', timeout: 135000 },
-  () =>
+if (process.env.ROOM_LIVE_SMOKE === '1' && !configuredDisabled.has('hydrogen'))
+  test(
+    'live hydrogen sees the synthetic Word document in an isolated room',
+    { timeout: 135000 },
+    () =>
     fixture(
       async ({ call, compose }) => {
         const r = await compose(
@@ -444,7 +448,7 @@ test(
       },
       { real: true },
     ),
-);
+  );
 
 // A well-formed text-layer PDF with a marker absent from the request and filename.
 function markerPDF() {
@@ -473,7 +477,12 @@ function markerPDF() {
     s + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + at + '\n%%EOF\n',
   );
 }
-for (const real of [false, true])
+for (const real of [
+  false,
+  ...(process.env.ROOM_LIVE_PDF === '1' && !configuredDisabled.has('hydrogen')
+    ? [true]
+    : []),
+])
   test(
     (real ? 'live Hydrogen' : 'mock model') + ' reads the marker from selected PDF bytes',
     { skip: real && process.env.ROOM_LIVE_PDF !== '1', timeout: 135000 },

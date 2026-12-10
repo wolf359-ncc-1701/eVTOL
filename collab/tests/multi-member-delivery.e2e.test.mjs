@@ -16,9 +16,19 @@ import { DatabaseSync } from 'node:sqlite';
 const exec = promisify(execFile),
   here = fileURLToPath(new URL('../', import.meta.url));
 const live = process.env.ROOM_LIVE_ACCEPTANCE === '1',
-  agents = ['codex', 'hydrogen', 'neon', 'carbon', 'friend'];
+  configuredDisabled = new Set(
+    (process.env.COLLAB_DISABLED_AGENTS || '').split(',').filter(Boolean),
+  ),
+  fixtureAgents = ['hydrogen', 'neon', 'carbon', 'friend'],
+  agents = live
+    ? ['codex', ...fixtureAgents.filter((agent) => !configuredDisabled.has(agent))]
+    : fixtureAgents;
+if (live && configuredDisabled.has('hydrogen')) {
+  const friendIndex = agents.indexOf('friend');
+  if (friendIndex >= 0) agents.splice(friendIndex, 1);
+}
 const mark = (prefix) => prefix + '-' + randomBytes(6).toString('hex').toUpperCase();
-const wanted = live ? agents : agents.filter((x) => x !== 'codex');
+const wanted = live ? agents : fixtureAgents;
 // A consumer-side reader of the downloaded ZIP central directory. No room preview or writer imports.
 function documentText(b) {
   const e = b.lastIndexOf(Buffer.from('504b0506', 'hex'));

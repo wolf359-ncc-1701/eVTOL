@@ -668,6 +668,7 @@ function render(forceScroll = false) {
   $('my-initial').textContent = initials(me.name);
   $('my-role').textContent = me.role === 'owner' ? '工作区管理员' : '项目成员';
   $('invite').hidden = me.role !== 'owner';
+  $('agent-manage').hidden = me.role !== 'owner';
   renderThreads(threads);
   const current = threads.find((x) => x.id === selected);
   $('thread-title').textContent = current?.title || '项目对话';
@@ -1261,6 +1262,78 @@ function personMenu(p, isAgent, member = '') {
   )
     toolRow(g, '设置所属成员', '仅管理员', () => associate(p, member));
 }
+
+function openAgentManager() {
+  if (state?.me.role !== 'owner') return;
+  const body = modal('智能体管理'),
+    sheet = node('div', 'tool-sheet');
+  body.append(sheet);
+  for (const agent of state.agentStatuses || []) {
+    const group = node('div', 'tool-group');
+    toolRow(
+      group,
+      '@' + agent.name,
+      agent.disabled
+        ? '已停用'
+        : agent.name === 'codex'
+          ? '基础执行器'
+          : '已启用',
+      () => agentAvailabilityForm(agent),
+      agent.name === 'codex',
+    );
+    sheet.append(group);
+  }
+  const history = node('div', 'tool-caption');
+  history.append(node('strong', '', '最近操作'));
+  for (const event of state.agentEvents || []) {
+    const item = node('p');
+    item.textContent =
+      new Date(event.time).toLocaleString() +
+      '　' +
+      event.operator +
+      (event.action === 'disable' ? ' 停用 ' : ' 启用 ') +
+      '@' +
+      event.agent +
+      '：' +
+      event.reason;
+    history.append(item);
+  }
+  if (!(state.agentEvents || []).length) history.append(node('p', '', '暂无操作记录。'));
+  body.append(history);
+}
+
+function agentAvailabilityForm(agent) {
+  const nextEnabled = agent.disabled,
+    title = nextEnabled ? '启用 @' + agent.name : '停用 @' + agent.name,
+    { form, err } = formModal(title),
+    reason = node('input'),
+    button = node('button', 'primary', nextEnabled ? '确认启用' : '确认停用');
+  reason.id = 'agent-availability-reason';
+  reason.required = true;
+  reason.maxLength = 200;
+  reason.placeholder = nextEnabled ? '例如：上游服务已恢复' : '例如：上游服务不可用';
+  field(form, '操作原因', reason);
+  form.append(err, button);
+  reason.focus();
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    try {
+      await api('agent-availability', {
+        agent: agent.name,
+        enabled: nextEnabled,
+        reason: reason.value,
+      });
+      await refreshAfterWrite();
+      openAgentManager();
+    } catch (error) {
+      err.textContent = error.message;
+      button.disabled = false;
+    }
+  };
+}
+
+$('agent-manage').onclick = openAgentManager;
 function associate(p, current) {
   const { form, err } = formModal('设置所属成员'),
     sel = node('select'),
@@ -1881,9 +1954,7 @@ function options() {
         ? 'auto'
         : 'default',
     plugins:
-      mode === 'execute' && state?.me.role === 'owner'
-        ? (saved.plugins || []).filter((p) => allowed.has(p))
-        : [],
+      mode === 'execute' ? (saved.plugins || []).filter((p) => allowed.has(p)) : [],
     ...(cap?.outputLimit === true && saved.maxOutputTokens
       ? { maxOutputTokens: saved.maxOutputTokens }
       : {}),
@@ -2165,8 +2236,7 @@ function openTools() {
     !plan || !execute,
     o.mode === 'plan',
   );
-  const pluginOk =
-    !!a && o.mode === 'execute' && state.me.role === 'owner' && !!cap?.plugins?.length;
+  const pluginOk = !!a && o.mode === 'execute' && !!cap?.plugins?.length;
   toolRow(
     group,
     '选择插件',
@@ -2174,13 +2244,11 @@ function openTools() {
       ? '先选择智能体'
       : o.mode === 'plan'
         ? '计划模式不可用'
-        : state.me.role !== 'owner'
-          ? '仅管理员可配置'
-          : !cap?.plugins?.length
-            ? '执行器未提供'
-            : o.plugins.length
-              ? o.plugins.length + ' 个已选'
-              : '未选择',
+        : !cap?.plugins?.length
+          ? '执行器未提供'
+          : o.plugins.length
+            ? o.plugins.length + ' 个已选'
+            : '未选择',
     openPlugins,
     !pluginOk,
   );

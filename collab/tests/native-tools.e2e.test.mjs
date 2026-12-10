@@ -16,6 +16,9 @@ const names = ['alpha', 'bravo', 'charlie', 'delta', 'echo'].map((name) => name 
 const keys = names.map((name) => 'inputs/' + name);
 const offset = 4200;
 const liveEnabled = process.env.ROOM_LIVE_ACCEPTANCE === '1';
+const configuredDisabled = new Set(
+  (process.env.COLLAB_DISABLED_AGENTS || '').split(',').filter(Boolean),
+);
 
 async function listen(server) {
   server.listen(0, '127.0.0.1');
@@ -330,11 +333,9 @@ test(
   { timeout: 40_000 },
   async (t) => runRoom(false, t),
 );
-test(
-  'HTTP room reads five independent files using live @hydrogen',
-  {
-    timeout: 195_000,
-    skip: !liveEnabled,
-  },
-  async (t) => runRoom(true, t),
-);
+if (liveEnabled && !configuredDisabled.has('hydrogen'))
+  test(
+    'HTTP room reads five independent files using live @hydrogen',
+    { timeout: 195_000 },
+    async (t) => runRoom(true, t),
+  );

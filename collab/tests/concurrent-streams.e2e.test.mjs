@@ -13,6 +13,9 @@ import { fileURLToPath } from 'node:url';
 
 const serverPath = fileURLToPath(new URL('../server.mjs', import.meta.url));
 const liveEnabled = process.env.ROOM_LIVE_ACCEPTANCE === '1';
+const configuredDisabled = new Set(
+  (process.env.COLLAB_DISABLED_AGENTS || '').split(',').filter(Boolean),
+);
 const models = ['hydrogen', 'neon'];
 
 async function listen(server) {
@@ -475,8 +478,12 @@ test(
   { timeout: 35_000 },
   async (t) => concurrentRoom(false, t),
 );
-test(
-  'live Hydrogen and Neon overlap and stream isolated public room text',
-  { timeout: 200_000, skip: !liveEnabled },
-  async (t) => concurrentRoom(true, t),
-);
+if (
+  liveEnabled &&
+  models.every((model) => !configuredDisabled.has(model))
+)
+  test(
+    'live Hydrogen and Neon overlap and stream isolated public room text',
+    { timeout: 200_000 },
+    async (t) => concurrentRoom(true, t),
+  );

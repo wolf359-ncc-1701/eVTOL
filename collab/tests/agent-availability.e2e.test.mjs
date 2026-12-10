@@ -60,6 +60,38 @@ test('disabled agents disappear, cannot receive work, and preserve history and C
     assert.ok(state.value.messages.some((entry) => entry.id === history && entry.text === '历史模型回复'));
     assert.equal(state.value.tasks.find((task) => task.id === 'old-queued').status, 'cancelled');
     assert.equal(state.value.tasks.find((task) => task.id === 'old-running').status, 'interrupted');
+    assert.ok(state.value.agentStatuses.some((entry) => entry.name === 'hydrogen' && entry.disabled));
+    const enabled = await api('agent-availability', {
+      agent: 'hydrogen',
+      enabled: true,
+      reason: 'Synthetic upstream recovered',
+    });
+    assert.equal(enabled.status, 200);
+    assert.ok(enabled.value.statuses.some((entry) => entry.name === 'hydrogen' && !entry.disabled));
+    const queued = await api('messages', {
+      thread: 'general',
+      text: '@hydrogen queue after runtime enable',
+      nonce: crypto.randomUUID(),
+    });
+    assert.equal(queued.status, 200);
+    assert.ok(queued.value.job);
+    const disabledAgain = await api('agent-availability', {
+      agent: 'hydrogen',
+      enabled: false,
+      reason: 'Synthetic upstream unavailable again',
+    });
+    assert.equal(disabledAgain.status, 200);
+    assert.equal(
+      (await api('state')).value.tasks.find((task) => task.id === queued.value.job).status,
+      'cancelled',
+    );
+    const events = (await api('state')).value.agentEvents;
+    assert.ok(events.some((entry) => entry.agent === 'hydrogen' && entry.action === 'enable'));
+    assert.ok(events.some((entry) => entry.agent === 'hydrogen' && entry.action === 'disable'));
+    assert.equal(
+      (await api('agent-availability', { agent: 'codex', enabled: false, reason: 'No' })).status,
+      403,
+    );
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill();
     await exited;

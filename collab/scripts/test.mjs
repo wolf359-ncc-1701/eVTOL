@@ -185,7 +185,10 @@ async function browserForRelease() {
 }
 
 async function routerForRelease() {
-  if (!routerAgents.length) return {};
+  const disabled = await configuredDisabledAgents();
+  const enabledRouterAgents = routerAgents.filter((agent) => !disabled.has(agent));
+  if (!enabledRouterAgents.length)
+    return { COLLAB_DISABLED_AGENTS: [...disabled].join(',') };
   let key = process.env.LOCAL_ROUTER_API_KEY;
   if (!key) {
     try {
@@ -211,15 +214,43 @@ async function routerForRelease() {
     if (!response.ok) throw Error();
     const modelList = await response.json();
     const ids = new Set(modelList.data.map((item) => item.id));
-    if (!routerAgents.every((agent) => ids.has(defaultModelFor(agent)))) throw Error();
+    if (!enabledRouterAgents.every((agent) => ids.has(defaultModelFor(agent))))
+      throw Error();
   } catch {
     throw Error(
       'The local router must list every configured built-in router model: ' +
-        routerAgents.map(defaultModelFor).join(', ') +
+        enabledRouterAgents.map(defaultModelFor).join(', ') +
         '.',
     );
   }
-  return { LOCAL_ROUTER_API_KEY: key, LOCAL_ROUTER_BASE_URL: router };
+  return {
+    LOCAL_ROUTER_API_KEY: key,
+    LOCAL_ROUTER_BASE_URL: router,
+    COLLAB_DISABLED_AGENTS: [...disabled].join(','),
+  };
+}
+
+async function configuredDisabledAgents() {
+  if (process.env.COLLAB_DISABLED_AGENTS !== undefined) {
+    const names = process.env.COLLAB_DISABLED_AGENTS.split(',').filter(Boolean);
+    if (names.some((name) => !/^[-\p{L}\p{N}]{1,48}$/u.test(name)))
+      throw Error('Invalid COLLAB_DISABLED_AGENTS value.');
+    return new Set(names.map((name) => name.toLowerCase()));
+  }
+  const directory = process.env.COLLAB_AGENT_DATA || path.join(project, 'data');
+  const file = path.join(directory, 'disabled-agents.json');
+  try {
+    const names = JSON.parse(await readFile(file, 'utf8'));
+    if (!Array.isArray(names) || names.length > 256) throw Error('Invalid list');
+    return new Set(
+      names
+        .filter((name) => typeof name === 'string' && /^[-\p{L}\p{N}]{1,48}$/u.test(name))
+        .map((name) => name.toLowerCase()),
+    );
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw Error('Invalid agent availability configuration.');
+    return new Set();
+  }
 }
 
 async function codexForRelease() {

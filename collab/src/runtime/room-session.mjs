@@ -55,6 +55,7 @@ export async function runRoomSession({
   generateNative,
   generateLegacy,
   createArtifact,
+  openVsp,
   legacy = false,
 }) {
   if (legacy) {
@@ -71,6 +72,10 @@ export async function runRoomSession({
   }
 
   const initial = roomMessagesFor({ ctx, scope, profile, formats });
+  if (openVsp) {
+    initial[0].content +=
+      '\nUse openvsp_create for a requested OpenVSP model and report the verified file receipt. The tool only creates new models.';
+  }
   const prompt = initial.map((message) => message.content).join('\n\n');
   if (profile.permissions.includes('native.execute')) {
     if (!generateNative) throw Error('本次任务未获原生执行授权。');
@@ -89,7 +94,14 @@ export async function runRoomSession({
     });
   }
 
-  const executor = createToolExecutor({ scope, signal, profile, emit, createArtifact });
+  const executor = createToolExecutor({
+    scope,
+    signal,
+    profile,
+    emit,
+    createArtifact,
+    openVsp,
+  });
   if (generateCodex) {
     emit({ type: 'model.start', label: '正在请求 Codex 模型', outcome: 'running' });
     return generateCodex({ prompt, executor });

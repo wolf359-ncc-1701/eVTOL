@@ -40,8 +40,11 @@ import { getMetrics } from './metrics.mjs';
 import { workerKit } from './worker-kit.mjs';
 import {
   availableAgent,
+  agentAvailabilityEvents,
+  agentStatuses,
   enabledAgentNames,
   configuredDisabledAgents,
+  setAgentAvailability,
 } from './agent-availability.mjs';
 import {
   roomThreads,
@@ -656,6 +659,8 @@ async function handle(req, res) {
           online: Date.now() - x.seen < 30000,
         })),
       ],
+      agentStatuses: agentStatuses(),
+      agentEvents: agentAvailabilityEvents().slice(-20).reverse(),
       messages,
       tasks: taskList,
       files,
@@ -663,6 +668,21 @@ async function handle(req, res) {
   }
   if (post && p === '/api/thread-action')
     return reply(res, applyThreadAction(me, await json(req)));
+  if (post && p === '/api/agent-availability') {
+    requireOwner(me);
+    const request = await json(req);
+    const statuses = setAgentAvailability({ ...request, operator: me.name });
+    if (request.enabled === false)
+      for (const task of rows(
+        "SELECT id FROM tasks WHERE agent=? AND status IN ('queued','approval','running')",
+        String(request.agent).toLowerCase(),
+      ))
+        cancel(task.id);
+    return reply(res, {
+      statuses,
+      events: agentAvailabilityEvents().slice(-20).reverse(),
+    });
+  }
   if (post && p === '/api/associate') {
     const v = await json(req);
     return reply(res, associate(me, v.agent, v.member));
@@ -796,6 +816,13 @@ async function handle(req, res) {
     if (
       handle &&
       !agent &&
+      configuredDisabledAgents().has(handle)
+    )
+      bad(400, '该智能体已停用，请联系主持人恢复。');
+    if (
+      handle &&
+      !agent &&
+      !configuredDisabledAgents().has(handle) &&
       !one(
         "SELECT name FROM persons WHERE name=? AND role IN ('owner','member')",
         match[1],

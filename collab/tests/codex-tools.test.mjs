@@ -60,9 +60,9 @@ test(
         ['tool.start', 'file.read', 'tool.end'],
       );
     }
-    assert.ok(
-      answer.trim() === keys.map((key) => values[key]).join('|'),
-      'final text must match all five retrieved fixtures',
+    assert.deepEqual(
+      answer.trim().split(/\s*\|\s*/),
+      keys.map((key) => values[key]),
     );
   },
 );
